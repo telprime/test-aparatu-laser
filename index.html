@@ -55,7 +55,7 @@
       <div><dt>Obliczenia na klatkę</dt><dd id="ob">mierzę</dd><small id="ob2"></small></div>
       <div><dt>Złapane błyski</dt><dd id="bl">0</dd><small id="bl2">Każdy błysk doda niżej zdjęcie.</small></div>
     </dl>
-    <div class="rzad"><button id="wyslij" class="glowny">Wyślij wynik</button><button id="rozdz">Przełącz na 720p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
+    <div class="rzad"><button id="wyslij" class="glowny">Wyślij wynik</button><button id="rozdz">Przełącz na 1080p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
     <textarea id="wynik" hidden readonly rows="8" style="width:100%;font-size:16px" aria-label="Wynik do skopiowania"></textarea>
     <div id="zdjecia"></div>
   </section>
@@ -176,8 +176,8 @@ class Wykrywacz {
 }
 /* ==== KONIEC WYKRYWANIA ==== */
 
-let strumien = null, hd = true, klucz = 0, blokada = null;
-let cm, wyk, W = 0, H = 0, foto = null;
+let strumien = null, hd = false, klucz = 0, blokada = null;
+let cm, wyk, W = 0, H = 0, foto = null, papierBlysku = 0;
 let strzaly = [], dlugie = 0, jasnosc = 0, pomiary = [];
 
 function blad(t) { $("blad").textContent = t; $("blad").hidden = !t; }
@@ -242,9 +242,9 @@ function klatka(t, meta, teraz) {
   const t0 = performance.now();
   cm.drawImage(film, 0, 0, W, H);
   const w = wyk.klatka(cm.getImageData(0, 0, W, H).data, t);
-  if (w.wyrazna) foto = zdjecie(w.p);
-  if (w.dlugi) dlugie++;
-  if (w.strzal) { strzaly.push({ ...w.strzal, foto }); dodaj(strzaly[strzaly.length - 1]); }
+  if (w.wyrazna) { foto = zdjecie(w.p); papierBlysku = wyk.papier(RAMKA); rysujRamke(w.p); }        // jasnosc z chwili blysku, nie z chwili patrzenia
+  if (w.dlugi) { dlugie++; rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined); }      // to nie byl strzal: kolko wraca na poprzedni
+  if (w.strzal) { strzaly.push({ ...w.strzal, foto, papier: papierBlysku, po: strzaly.length ? w.strzal.od - strzaly[strzaly.length - 1].od : null }); dodaj(strzaly[strzaly.length - 1]); }
   if (w.dlugi || w.strzal) pokaz();
   if (pomiary.length % 15 === 0) jasnosc = wyk.papier(RAMKA);
   const ms = performance.now() - t0;
@@ -262,7 +262,7 @@ function zdjecie(p) {
 
 function dodaj(q) {
   const f = document.createElement("figure"), c = document.createElement("figcaption");
-  c.textContent = `${strzaly.length}. Klatek: ${q.n}, siła: ${Math.round(q.max)}`;
+  c.textContent = `${strzaly.length}. ${q.po == null ? "" : `Po ${pl(q.po, 1)} s. `}Klatek: ${q.n}, siła: ${Math.round(q.max)}, papier: ${q.papier}`;
   f.append(q.foto, c);
   $("zdjecia").prepend(f);
   while ($("zdjecia").children.length > 60) $("zdjecia").lastChild.remove();
@@ -286,9 +286,11 @@ function pokaz() {
     ustaw("kl", pl(l.kl), l.kl > 50 ? "dobrze" : l.kl > 27 ? "slabo" : "zle", rozdz + (l.kl > 50 ? "Dobrze: błysk będzie na 3–4 klatkach." : l.kl > 27 ? "Mało: błysk będzie na około 2 klatkach. Wyłącz tryb niskiego zużycia energii i spróbuj 720p." : "Za mało, część błysków zniknie.") + (l.dane - l.kl > 3 ? ` Aparat daje ${pl(l.dane)}, telefon nie nadąża z liczeniem.` : ""));
     ustaw("ob", pl(l.ms, 1) + " ms", l.ms95 < 12 ? "dobrze" : l.ms95 < 25 ? "slabo" : "zle", `Najwolniejsze: ${pl(l.ms95, 1)} ms. Na 60 klatek potrzeba mniej niż 16 ms.`);
   }
-  ustaw("ja", String(jasnosc), jasnosc >= 235 || jasnosc < 25 ? "zle" : jasnosc >= 190 ? "slabo" : "dobrze",
-    jasnosc >= 235 ? "Papier jest prześwietlony, kropka może zniknąć. Przyciemnij pokój albo zgaś lampę nad tarczą." : jasnosc >= 190 ? "Jasno: położenie może być mniej dokładne." : jasnosc < 25 ? "Za ciemno." : "Dobrze.");
-  ustaw("bl", String(strzaly.length), strzaly.length ? "dobrze" : "", dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : strzaly.length ? "" : "Każdy błysk doda niżej zdjęcie.");
+  const pap = strzaly.map(q => q.papier).sort((a, b) => a - b), n = pap.length, j = n ? pap[n >> 1] : jasnosc;
+  ustaw("ja", String(j), j >= 235 || j < 25 ? "zle" : j >= 190 ? "slabo" : "dobrze",
+    (n ? `W chwili błysków: od ${pap[0]} do ${pap[n - 1]}. Teraz: ${jasnosc}. ` : "Teraz, na bieżąco. ") + (j >= 235 ? "Papier jest prześwietlony, kropka może zniknąć. Przyciemnij pokój albo zgaś lampę nad tarczą." : j >= 190 ? "Jasno: położenie może być mniej dokładne." : j < 25 ? "Za ciemno." : "Dobrze."));
+  const szybkie = strzaly.filter(q => q.po != null && q.po < 1).length, sily = strzaly.map(q => q.max);
+  ustaw("bl", String(n), n ? "dobrze" : "", (n ? `Szybciej niż sekundę po poprzednim: ${szybkie}. Siła od ${Math.round(Math.min(...sily))} do ${Math.round(Math.max(...sily))}. ` : "Każdy błysk doda niżej zdjęcie. ") + (dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : ""));
 }
 
 function zeruj() { strzaly = []; dlugie = 0; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
@@ -297,7 +299,7 @@ function wynik() {
   const l = liczby() || {}, t = strumien.getVideoTracks()[0], u = t.getSettings(), c = t.getCapabilities ? t.getCapabilities() : {};
   return ["Test aparatu", "telefon: " + navigator.userAgent, `obraz: ${film.videoWidth}x${film.videoHeight}, ustawione ${u.width}x${u.height}, ${u.frameRate} kl./s`,
     `klatki: przetworzone ${pl(l.kl || 0, 1)}, z aparatu ${pl(l.dane || 0, 1)} na sekundę${film.requestVideoFrameCallback ? "" : " (bez rVFC)"}`, `obliczenia: ${pl(l.ms || 0, 1)} ms, najwolniejsze ${pl(l.ms95 || 0, 1)} ms`,
-    `jasność papieru: ${jasnosc}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}`, "klatki/siła: " + strzaly.map(q => `${q.n}/${Math.round(q.max)}`).join(" "),
+    `jasność papieru: teraz ${jasnosc}, przy błyskach ${strzaly.map(q => q.papier).join(" ") || "brak"}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}`, "klatki/siła/sekundy od poprzedniego: " + strzaly.map(q => `${q.n}/${Math.round(q.max)}/${q.po == null ? "-" : pl(q.po, 1)}`).join(" "),
     "blokada wygaszania: " + (blokada ? "działa" : "nie"), "możliwości: " + JSON.stringify(c, (k, v) => /^(deviceId|groupId)$/.test(k) ? undefined : v)].join("\n");
 }
 
