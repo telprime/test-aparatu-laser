@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Strona nie moze niczego wyslac: polityka ponizej blokuje kazde polaczenie z siecia. Obraz z aparatu zostaje w telefonie. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:">
+<!-- Polityka ponizej pozwala na jedno polaczenie: przycisk "Wyslij wynik" wysyla same liczby do ntfy.sh. Obraz z aparatu zostaje w telefonie. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:; connect-src https://ntfy.sh">
 <meta name="robots" content="noindex">
 <title>Test aparatu do treningu laserem</title>
 <style>
@@ -42,7 +42,7 @@
 <body>
 <main>
   <h1>Test aparatu do treningu laserem</h1>
-  <p id="wstep">Sprawdza, czy ten telefon złapie krótki błysk lasera. Obraz zostaje w telefonie, strona niczego nie wysyła.</p>
+  <p id="wstep">Sprawdza, czy ten telefon złapie krótki błysk lasera. Obraz zostaje w telefonie. Strona wysyła same liczby i tylko wtedy, gdy dotkniesz „Wyślij wynik”.</p>
   <button class="glowny" id="start">Włącz aparat</button>
   <p id="blad" class="zle" role="alert" hidden></p>
 
@@ -55,7 +55,7 @@
       <div><dt>Obliczenia na klatkę</dt><dd id="ob">mierzę</dd><small id="ob2"></small></div>
       <div><dt>Złapane błyski</dt><dd id="bl">0</dd><small id="bl2">Każdy błysk doda niżej zdjęcie.</small></div>
     </dl>
-    <div class="rzad"><button id="rozdz">Przełącz na 720p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
+    <div class="rzad"><button id="wyslij" class="glowny">Wyślij wynik</button><button id="rozdz">Przełącz na 720p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
     <textarea id="wynik" hidden readonly rows="8" style="width:100%;font-size:16px" aria-label="Wynik do skopiowania"></textarea>
     <div id="zdjecia"></div>
   </section>
@@ -301,6 +301,22 @@ function wynik() {
     "blokada wygaszania: " + (blokada ? "działa" : "nie"), "możliwości: " + JSON.stringify(c, (k, v) => /^(deviceId|groupId)$/.test(k) ? undefined : v)].join("\n");
 }
 
+/* Same liczby z testu: bez zdjec, bez pelnego opisu telefonu. Temat jest publiczny (widac go tutaj), wiec nic prywatnego nie moze tu trafic. */
+const ODBIORCA = "https://ntfy.sh/test-aparatu-8798cda97b835e4b38b2";
+function doWyslania() {
+  const a = navigator.userAgent, w = a.match(/(CriOS|FxiOS|Version|Chrome|Firefox)\/(\d+(\.\d+)?)/) || [], s = a.match(/OS (\d+[_\d]*) like Mac/);
+  const system = (s ? "iOS " + s[1].replace(/_/g, ".") : "inny system") + ", " + ({ Version: "Safari", CriOS: "Chrome", FxiOS: "Firefox" }[w[1]] || w[1] || "przeglądarka") + " " + (w[2] || "?");
+  return ["system: " + system, ...wynik().split("\n").filter(l => /^(obraz|klatki|obliczenia|jasność|błyski|blokada)/.test(l))].join("\n").slice(0, 3500);
+}
+async function wyslij() {
+  const g = $("wyslij"), k = new AbortController(), limit = setTimeout(() => k.abort(), 10000);
+  g.disabled = true; g.textContent = "Wysyłam…";
+  let ok = false;
+  try { ok = (await fetch(ODBIORCA, { method: "POST", body: doWyslania(), credentials: "omit", referrerPolicy: "no-referrer", signal: k.signal })).ok; } catch (e) { /* brak sieci albo limit czasu: napis nizej */ }
+  clearTimeout(limit);
+  g.disabled = false; g.textContent = ok ? "Wysłane, dziękuję" : "Nie wyszło. Użyj „Kopiuj wynik”";
+  setTimeout(() => g.textContent = "Wyślij wynik", 4000);
+}
 async function kopiuj() {
   const w = wynik(), p = $("wynik");
   try { await navigator.clipboard.writeText(w); $("kopiuj").textContent = "Skopiowane"; }
@@ -338,6 +354,7 @@ function ekran(ile = 20, odstep = 1300, trwa = 60) {
 
 $("start").onclick = wlacz;
 $("zeruj").onclick = zeruj;
+$("wyslij").onclick = wyslij;
 $("kopiuj").onclick = kopiuj;
 $("rozdz").onclick = () => { hd = !hd; $("rozdz").textContent = hd ? "Przełącz na 720p" : "Przełącz na 1080p"; wlacz(); };
 $("blyski").onclick = () => ekran();
