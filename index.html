@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Polityka ponizej pozwala na jedno polaczenie: przycisk "Wyslij wynik" wysyla same liczby do ntfy.sh. Obraz z aparatu zostaje w telefonie. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:; connect-src https://ntfy.sh">
+<!-- Strona nie moze niczego wyslac: polityka ponizej blokuje kazde polaczenie z siecia. Obraz z aparatu zostaje w telefonie. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:">
 <meta name="robots" content="noindex">
 <title>Test aparatu do treningu laserem</title>
 <style>
@@ -42,26 +42,27 @@
 <body>
 <main>
   <h1>Test aparatu do treningu laserem</h1>
-  <p id="wstep">Sprawdza, czy ten telefon złapie krótki błysk lasera. Obraz zostaje w telefonie. Strona wysyła same liczby i tylko wtedy, gdy dotkniesz „Wyślij wynik”.</p>
+  <p id="wstep">Sprawdza, czy ten telefon złapie krótki błysk lasera. Obraz zostaje w telefonie, strona niczego nie wysyła.</p>
   <button class="glowny" id="start">Włącz aparat</button>
   <p id="blad" class="zle" role="alert" hidden></p>
 
   <section id="pomiar" hidden>
     <div id="obraz"><video id="film" playsinline muted autoplay></video><canvas id="nakladka"></canvas></div>
-    <p>Kartka z tarczą ma wypełnić ramkę. Oprzyj telefon, żeby się nie ruszał.</p>
+    <p>Kartka z tarczą ma wypełnić ramkę. Oprzyj telefon, żeby się nie ruszał. <b id="kody" role="status"></b></p>
     <dl>
+      <div id="porownanie" hidden><dt>Trafienia zgodne z ekranem</dt><dd id="po"></dd><small id="po2"></small></div>
       <div><dt>Klatki na sekundę</dt><dd id="kl">mierzę</dd><small id="kl2"></small></div>
       <div><dt>Jasność papieru (0–255)</dt><dd id="ja">mierzę</dd><small id="ja2"></small></div>
       <div><dt>Obliczenia na klatkę</dt><dd id="ob">mierzę</dd><small id="ob2"></small></div>
       <div><dt>Złapane błyski</dt><dd id="bl">0</dd><small id="bl2">Każdy błysk doda niżej zdjęcie.</small></div>
     </dl>
-    <div class="rzad"><button id="wyslij" class="glowny">Wyślij wynik</button><button id="rozdz">Przełącz na 1080p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
+    <div class="rzad"><button id="udostepnij" class="glowny" hidden>Udostępnij wynik ze zdjęciami</button><button id="rozdz">Przełącz na 1080p</button><button id="zeruj">Wyzeruj błyski</button><button id="kopiuj">Kopiuj wynik</button></div>
     <textarea id="wynik" hidden readonly rows="8" style="width:100%;font-size:16px" aria-label="Wynik do skopiowania"></textarea>
     <div id="zdjecia"></div>
   </section>
 
   <h2>Nie masz jeszcze lasera?</h2>
-  <p>Otwórz tę stronę na komputerze i włącz błyski na ekranie. Telefon skieruj na ekran i porównaj liczbę: ma być 20. Ekran świeci inaczej niż laser, więc to próba klatek, a nie jasności.</p>
+  <p>Otwórz tę stronę na komputerze i włącz błyski na ekranie. Pokaże się tarcza z kodami w rogach. Skieruj na nią telefon tak, żeby widział wszystkie cztery kody, i poczekaj na koniec. Telefon sam porówna, gdzie zobaczył błysk, z miejscem, w którym naprawdę był. Ekran świeci inaczej niż laser, więc to nie jest próba jasności.</p>
   <button id="blyski">Pokaż 20 błysków na tym ekranie</button>
 </main>
 <div id="ekran"><canvas></canvas><p></p></div>
@@ -176,9 +177,116 @@ class Wykrywacz {
 }
 /* ==== KONIEC WYKRYWANIA ==== */
 
+/* ==== KODY (tez bez elementow strony i tez pod testem) ==== */
+/* Kody ArUco 5x5 z rogow tarczy (tarcze_laser/generuj_tarcze.py), po 25 bitow: lewy gorny, prawy gorny, prawy dolny, lewy dolny. */
+const EKRAN = 26, KODY = { 10: [20770307, 27450048, 31861521, 6189414], 14: [33356968, 5366655, 9938776, 12493423], 18: [16141764, 17178088, 19782261, 22078528], [EKRAN]: [29609611, 2245190, 3905138, 2368059] };
+const BOK = 26, ROGI = [[12, 12], [172, 12], [172, 242], [12, 242]], SRODEK = [105, 140];       // [mm] na kartce A4
+/* Miejsca blyskow na tarczy z ekranu [mm od srodka, w prawo i w gore], co ODSTEP sekund. */
+const ODSTEP = 1.3, PUNKTY = [[0, 0], [18, 12], [-15, 20], [-22, -14], [10, -25], [30, 5], [-5, 35], [-35, 4], [14, 28], [-12, -32], [25, -20], [-28, 22], [5, 10], [34, 20], [-8, -10], [20, -5], [-38, -20], [-18, 5], [8, -38], [2, 20]];
+
+const przez = (h, x, y) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+
+/* Przeksztalcenie plaszczyzny z par [skad, dokad], najmniejsze kwadraty. */
+function przeksztalcenie(pary) {
+  const A = Array.from({ length: 8 }, () => new Float64Array(9));
+  for (const [[x, y], [u, v]] of pary) for (const w of [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]]) for (let i = 0; i < 8; i++) for (let j = 0; j < 9; j++) A[i][j] += w[i] * w[j];
+  for (let k = 0; k < 8; k++) {
+    let m = k;
+    for (let i = k + 1; i < 8; i++) if (Math.abs(A[i][k]) > Math.abs(A[m][k])) m = i;
+    [A[k], A[m]] = [A[m], A[k]];
+    if (Math.abs(A[k][k]) < 1e-12) return null;
+    for (let i = 0; i < 8; i++) if (i !== k) { const f = A[i][k] / A[k][k]; for (let j = k; j < 9; j++) A[i][j] -= f * A[k][j]; }
+  }
+  return A.map((w, i) => w[8] / w[i]);
+}
+
+/* Szuka tarczy po kodach. g: zielony kanal obrazu. Zwraca { zestaw, ile, mm(x, y), obraz(x, y), blad } albo null; x, y obrazu w ulamkach jego szerokosci, mm od srodka tarczy (w prawo, w gore). */
+function znajdzTarcze(g, W, H) {
+  const n = W * H, S = new Uint32Array((W + 1) * (H + 1)), ciemne = new Uint8Array(n), stos = new Int32Array(n), r = Math.round(W * .06), znalezione = {};
+  for (let y = 0; y < H; y++) for (let x = 0, s = 0; x < W; x++) { s += g[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + s; }
+  for (let y = 0; y < H; y++) {
+    const a = Math.max(0, y - r) * (W + 1), b = Math.min(H, y + r + 1), c = b * (W + 1), wys = b - a / (W + 1);
+    for (let x = 0; x < W; x++) { const l = Math.max(0, x - r), p = Math.min(W, x + r + 1); if (g[y * W + x] * (p - l) * wys < .7 * (S[c + p] - S[c + l] - S[a + p] + S[a + l])) ciemne[y * W + x] = 1; }
+  }
+  for (let i0 = 0; i0 < n; i0++) {
+    if (!ciemne[i0]) continue;
+    let s = 0, ile = 0, l = W, p = 0, t = H, d = 0;
+    const q = [[1e9], [-1e9], [-1e9], [1e9]];                 // rogi: LG najmniejsze x+y, PG najwieksze x-y, PD najwieksze x+y, LD najmniejsze x-y
+    ciemne[i0] = 0; stos[s++] = i0;
+    while (s) {
+      const i = stos[--s], x = i % W, y = (i - x) / W;
+      ile++; if (x < l) l = x; if (x > p) p = x; if (y < t) t = y; if (y > d) d = y;
+      if (x + y < q[0][0]) q[0] = [x + y, x, y];
+      if (x - y > q[1][0]) q[1] = [x - y, x + 1, y];
+      if (x + y > q[2][0]) q[2] = [x + y, x + 1, y + 1];
+      if (x - y < q[3][0]) q[3] = [x - y, x, y + 1];
+      if (x > 0 && ciemne[i - 1]) { ciemne[i - 1] = 0; stos[s++] = i - 1; }
+      if (x < W - 1 && ciemne[i + 1]) { ciemne[i + 1] = 0; stos[s++] = i + 1; }
+      if (i >= W && ciemne[i - W]) { ciemne[i - W] = 0; stos[s++] = i - W; }
+      if (i < n - W && ciemne[i + W]) { ciemne[i + W] = 0; stos[s++] = i + W; }
+    }
+    const sz = p - l + 1, wy = d - t + 1;
+    if (Math.min(sz, wy) < 16 || sz > .4 * W || sz > 2 * wy || wy > 2 * sz || ile < .3 * sz * wy) continue;
+    const rogi = q.map(v => [v[1] / W, v[2] / W]), k = odczytajKod(g, W, H, rogi);
+    if (k) (znalezione[k.zestaw] = znalezione[k.zestaw] || {})[k.nr] = rogi.map((v, i) => { const c = (i + k.obrot) % 4; return [v, [(ROGI[k.nr][0] + (c === 1 || c === 2 ? BOK : 0) - SRODEK[0]) / 100, (SRODEK[1] - ROGI[k.nr][1] - (c > 1 ? BOK : 0)) / 100]]; });
+  }
+  const [zestaw, kody] = Object.entries(znalezione).sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0] || [], pary = kody ? Object.values(kody).flat() : [];
+  if (pary.length < 12) return null;                          // co najmniej trzy kody
+  const h = przeksztalcenie(pary), o = przeksztalcenie(pary.map(([a, b]) => [b, a]));
+  if (!h || !o) return null;
+  const mm = (x, y) => przez(h, x, y).map(v => v * 100), bl = pary.map(([a, b]) => { const m = mm(...a); return Math.hypot(m[0] - b[0] * 100, m[1] - b[1] * 100); }), blad = Math.max(...bl);
+  return blad > 4 ? null : { zestaw: +zestaw, ile: pary.length / 4, mm, obraz: (x, y) => przez(o, x / 100, y / 100), blad };
+}
+
+function odczytajKod(g, W, H, rogi) {
+  const h = przeksztalcenie(rogi.map((v, i) => [[i === 1 || i === 2 ? 7 : 0, i > 1 ? 7 : 0], v])), b = [];
+  if (!h) return null;
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+    let s = 0;
+    for (const [u, v] of [[.5, .5], [.3, .5], [.7, .5], [.5, .3], [.5, .7]]) { const [a, c] = przez(h, x + u, y + v); s += g[Math.min(H - 1, Math.max(0, Math.floor(c * W))) * W + Math.min(W - 1, Math.max(0, Math.floor(a * W)))]; }
+    b.push(s);
+  }
+  const prog = (Math.min(...b) + Math.max(...b)) / 2;
+  let m = [], zle = 0;
+  for (let i = 0; i < 49; i++) { const x = i % 7, y = (i - x) / 7, j = b[i] > prog ? 1 : 0; if (x % 6 && y % 6) m.push(j); else zle += j; }
+  if (zle > 1) return null;
+  for (let obrot = 0; obrot < 4; obrot++) {
+    for (const [zestaw, kody] of Object.entries(KODY)) for (let nr = 0; nr < 4; nr++) {
+      let r = 0;
+      for (let i = 0; i < 25; i++) r += m[i] !== (kody[nr] >> (24 - i) & 1);
+      if (r < 2) return { zestaw, nr, obrot };
+    }
+    m = m.map((_, i) => m[(4 - i % 5) * 5 + Math.floor(i / 5)]);
+  }
+  return null;
+}
+
+/* Dopisuje strzalom, ktory to blysk z ekranu i o ile mm chybiony jest odczyt. Strzal bez pary jest falszywy. Komputer moze pokazac blysk z opoznieniem, nigdy za wczesnie. Zwraca liczbe rozpoznanych przebiegow. */
+function porownaj(strzaly) {
+  let przebiegi = 0;
+  for (const s of strzaly) s.blysk = null;
+  for (;;) {
+    const wolne = strzaly.filter(s => s.mm && !s.blysk), odl = (s, k) => Math.hypot(s.mm[0] - PUNKTY[k][0], s.mm[1] - PUNKTY[k][1]);
+    let naj = [];
+    for (const a of wolne) for (let k = 0; k < PUNKTY.length; k++) {
+      if (odl(a, k) > 8) continue;
+      const pary = [];
+      for (let j = 0; j < PUNKTY.length; j++) {
+        const s = wolne.filter(s => { const p = s.od - a.od - (j - k) * ODSTEP; return p > -.3 && p < 1.2 && odl(s, j) < 8; }).sort((x, y) => odl(x, j) - odl(y, j))[0];
+        if (s) pary.push([s, { nr: j + 1, blad: odl(s, j) }]);
+      }
+      if (pary.length > naj.length) naj = pary;
+    }
+    if (naj.length < 4) return przebiegi;
+    for (const [s, b] of naj) s.blysk = b;
+    przebiegi++;
+  }
+}
+/* ==== KONIEC KODOW ==== */
+
 let strumien = null, hd = false, klucz = 0, blokada = null;
 let cm, wyk, W = 0, H = 0, foto = null, papierBlysku = 0;
-let strzaly = [], dlugie = 0, jasnosc = 0, pomiary = [];
+let strzaly = [], dlugie = 0, jasnosc = 0, pomiary = [], tarcza = null, szukano = -9, przebiegi = 0;
 
 function blad(t) { $("blad").textContent = t; $("blad").hidden = !t; }
 
@@ -228,6 +336,11 @@ function rysujRamke(p) {
   g.clearRect(0, 0, n.width, n.height);
   g.lineWidth = l; g.strokeStyle = "rgba(255,255,255,.75)";
   g.strokeRect(x * n.width, y * n.height, w * n.width, h * n.height);
+  if (tarcza) {
+    g.strokeStyle = "#35d07f"; g.beginPath();
+    for (const [x, y] of [[-93, 128], [93, 128], [93, -128], [-93, -128], [-93, 128]]) { const q = tarcza.obraz(x, y); g.lineTo(q[0] * n.width, q[1] * n.width); }
+    g.stroke();
+  }
   if (p) {
     for (const [kol, gr] of [["#fff", 3 * l], ["#1f6fc9", 1.6 * l]]) {
       g.lineWidth = gr; g.strokeStyle = kol; g.beginPath(); g.arc(p.x * n.width / W, p.y * n.height / H, n.width * .035, 0, 7); g.stroke();
@@ -244,7 +357,8 @@ function klatka(t, meta, teraz) {
   const w = wyk.klatka(cm.getImageData(0, 0, W, H).data, t);
   if (w.wyrazna) { foto = zdjecie(w.p); papierBlysku = wyk.papier(RAMKA); rysujRamke(w.p); }        // jasnosc z chwili blysku, nie z chwili patrzenia
   if (w.dlugi) { dlugie++; rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined); }      // to nie byl strzal: kolko wraca na poprzedni
-  if (w.strzal) { strzaly.push({ ...w.strzal, foto, papier: papierBlysku, po: strzaly.length ? w.strzal.od - strzaly[strzaly.length - 1].od : null }); dodaj(strzaly[strzaly.length - 1]); }
+  if (w.strzal || (!wyk.blysk && !tarcza && t - szukano > 1)) szukajTarczy(t);           // tuz po strzale jest spokoj, wiec szukanie kodow niczego nie zgubi
+  if (w.strzal) { strzaly.push({ ...w.strzal, foto, mm: tarcza && tarcza.mm((w.strzal.p.x + .5) / W, (w.strzal.p.y + .5) / W), papier: papierBlysku, po: strzaly.length ? w.strzal.od - strzaly[strzaly.length - 1].od : null }); przebiegi = tarcza && tarcza.zestaw === EKRAN ? porownaj(strzaly) : 0; dodaj(strzaly[strzaly.length - 1]); }
   if (w.dlugi || w.strzal) pokaz();
   if (pomiary.length % 15 === 0) jasnosc = wyk.papier(RAMKA);
   const ms = performance.now() - t0;
@@ -262,7 +376,9 @@ function zdjecie(p) {
 
 function dodaj(q) {
   const f = document.createElement("figure"), c = document.createElement("figcaption");
-  c.textContent = `${strzaly.length}. ${q.po == null ? "" : `Po ${pl(q.po, 1)} s. `}Klatek: ${q.n}, siła: ${Math.round(q.max)}, papier: ${q.papier}`;
+  c.textContent = `${strzaly.length}. ${miejsce(q)}Klatek: ${q.n}, siła: ${Math.round(q.max)}`;
+  q.podpis = c;
+  for (const [i, v] of strzaly.entries()) if (przebiegi && v.podpis) { v.podpis.className = v.blysk ? "dobrze" : "zle"; v.podpis.textContent = `${i + 1}. ${v.blysk ? `Zgodny, błąd ${pl(v.blysk.blad, 1)} mm. ` : "Fałszywy. "}${miejsce(v)}Klatek: ${v.n}, siła: ${Math.round(v.max)}`; }
   f.append(q.foto, c);
   $("zdjecia").prepend(f);
   while ($("zdjecia").children.length > 60) $("zdjecia").lastChild.remove();
@@ -289,35 +405,60 @@ function pokaz() {
   const pap = strzaly.map(q => q.papier).sort((a, b) => a - b), n = pap.length, j = n ? pap[n >> 1] : jasnosc;
   ustaw("ja", String(j), j >= 235 || j < 25 ? "zle" : j >= 190 ? "slabo" : "dobrze",
     (n ? `W chwili błysków: od ${pap[0]} do ${pap[n - 1]}. Teraz: ${jasnosc}. ` : "Teraz, na bieżąco. ") + (j >= 235 ? "Papier jest prześwietlony, kropka może zniknąć. Przyciemnij pokój albo zgaś lampę nad tarczą." : j >= 190 ? "Jasno: położenie może być mniej dokładne." : j < 25 ? "Za ciemno." : "Dobrze."));
+  $("porownanie").hidden = !przebiegi;
+  if (przebiegi) {
+    const tak = strzaly.filter(q => q.blysk), nie = strzaly.filter(q => !q.blysk), b = tak.map(q => q.blysk.blad), sila = t => t.length ? `${Math.round(Math.min(...t.map(q => q.max)))}–${Math.round(Math.max(...t.map(q => q.max)))}` : "brak", z = PUNKTY.length * przebiegi;
+    ustaw("po", `${tak.length} z ${z}`, tak.length > .9 * z && !nie.length ? "dobrze" : "slabo", `Fałszywe: ${nie.length}. Średni błąd ${pl(b.reduce((x, y) => x + y, 0) / b.length, 1)} mm, największy ${pl(Math.max(...b), 1)} mm. Siła zgodnych ${sila(tak)}, fałszywych ${sila(nie)}.`);
+  }
   const szybkie = strzaly.filter(q => q.po != null && q.po < 1).length, sily = strzaly.map(q => q.max);
   ustaw("bl", String(n), n ? "dobrze" : "", (n ? `Szybciej niż sekundę po poprzednim: ${szybkie}. Siła od ${Math.round(Math.min(...sily))} do ${Math.round(Math.max(...sily))}. ` : "Każdy błysk doda niżej zdjęcie. ") + (dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : ""));
 }
 
-function zeruj() { strzaly = []; dlugie = 0; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
+const miejsce = q => !q.mm ? "" : `${pl(Math.abs(q.mm[0]))} mm w ${q.mm[0] < 0 ? "lewo" : "prawo"}, ${pl(Math.abs(q.mm[1]))} mm w ${q.mm[1] < 0 ? "dół" : "górę"}. `;
+let duzy = null;
+function szukajTarczy(t) {
+  szukano = t;
+  const k = Math.min(1, 1280 / Math.max(film.videoWidth, film.videoHeight)), w = Math.round(film.videoWidth * k), h = Math.round(film.videoHeight * k);
+  if (!duzy || duzy.canvas.width !== w || duzy.canvas.height !== h) { const c = document.createElement("canvas"); c.width = w; c.height = h; duzy = c.getContext("2d", { willReadFrequently: true }); }
+  duzy.drawImage(film, 0, 0, w, h);
+  const a = duzy.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = a[4 * i + 1];
+  tarcza = znajdzTarcze(g, w, h) || tarcza;
+  $("kody").textContent = tarcza ? "Widzę kody w rogach, mierzę w milimetrach." : "Nie widzę kodów w rogach tarczy.";
+  $("kody").className = tarcza ? "dobrze" : "slabo";
+  rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined);
+}
+function zeruj() { strzaly = []; dlugie = przebiegi = 0; tarcza = null; szukano = -9; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
 
 function wynik() {
   const l = liczby() || {}, t = strumien.getVideoTracks()[0], u = t.getSettings(), c = t.getCapabilities ? t.getCapabilities() : {};
   return ["Test aparatu", "telefon: " + navigator.userAgent, `obraz: ${film.videoWidth}x${film.videoHeight}, ustawione ${u.width}x${u.height}, ${u.frameRate} kl./s`,
     `klatki: przetworzone ${pl(l.kl || 0, 1)}, z aparatu ${pl(l.dane || 0, 1)} na sekundę${film.requestVideoFrameCallback ? "" : " (bez rVFC)"}`, `obliczenia: ${pl(l.ms || 0, 1)} ms, najwolniejsze ${pl(l.ms95 || 0, 1)} ms`,
-    `jasność papieru: teraz ${jasnosc}, przy błyskach ${strzaly.map(q => q.papier).join(" ") || "brak"}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}`, "klatki/siła/sekundy od poprzedniego: " + strzaly.map(q => `${q.n}/${Math.round(q.max)}/${q.po == null ? "-" : pl(q.po, 1)}`).join(" "),
+    `jasność papieru: teraz ${jasnosc}, przy błyskach ${strzaly.map(q => q.papier).join(" ") || "brak"}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}`, "kody: " + (tarcza ? `${tarcza.ile} z 4, niedokładność ${pl(tarcza.blad, 1)} mm` : "nie widać"), przebiegi ? `${$("po").textContent} zgodnych. ${$("po2").textContent}` : "bez porównania z ekranem",
+    "nr klatki/siła/sekundy od poprzedniego/mm w prawo/mm w górę/błąd: " + strzaly.map((q, i) => `${i + 1} ${q.n}/${Math.round(q.max)}/${q.po == null ? "-" : pl(q.po, 1)}/${q.mm ? q.mm.map(v => Math.round(v) || 0).join("/") : "-/-"}/${q.blysk ? pl(q.blysk.blad, 1) : przebiegi ? "fałszywy" : "-"}`).join("; "),
     "blokada wygaszania: " + (blokada ? "działa" : "nie"), "możliwości: " + JSON.stringify(c, (k, v) => /^(deviceId|groupId)$/.test(k) ? undefined : v)].join("\n");
 }
 
-/* Same liczby z testu: bez zdjec, bez pelnego opisu telefonu. Temat jest publiczny (widac go tutaj), wiec nic prywatnego nie moze tu trafic. */
-const ODBIORCA = "https://ntfy.sh/test-aparatu-8798cda97b835e4b38b2";
-function doWyslania() {
-  const a = navigator.userAgent, w = a.match(/(CriOS|FxiOS|Version|Chrome|Firefox)\/(\d+(\.\d+)?)/) || [], s = a.match(/OS (\d+[_\d]*) like Mac/);
-  const system = (s ? "iOS " + s[1].replace(/_/g, ".") : "inny system") + ", " + ({ Version: "Safari", CriOS: "Chrome", FxiOS: "Firefox" }[w[1]] || w[1] || "przeglądarka") + " " + (w[2] || "?");
-  return ["system: " + system, ...wynik().split("\n").filter(l => /^(obraz|klatki|obliczenia|jasność|błyski|blokada)/.test(l))].join("\n").slice(0, 3500);
+/* Jeden obrazek: liczby i zdjecia blyskow. Trafia tylko tam, gdzie wlasciciel telefonu go wysle z systemowego okna udostepniania. */
+function obrazWyniku() {
+  const zdj = strzaly.slice(-60), c = document.createElement("canvas"), g = c.getContext("2d"), wiersze = [];
+  g.font = "15px sans-serif";
+  for (const l of wynik().split("\n").filter(l => !/^(telefon|możliwości)/.test(l))) { let w = ""; for (const s of l.split(" ")) { if (g.measureText(w + s).width > 790) { wiersze.push(w); w = "    "; } w += s + " "; } wiersze.push(w); }
+  c.width = 830; c.height = 30 + wiersze.length * 20 + Math.ceil(zdj.length / 5) * 190;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#111"; g.font = "15px sans-serif";
+  wiersze.forEach((l, i) => g.fillText(l, 15, 25 + i * 20));
+  zdj.forEach((q, i) => {
+    const x = 15 + i % 5 * 162, y = 30 + wiersze.length * 20 + Math.floor(i / 5) * 190;
+    g.drawImage(q.foto, x, y, 152, 152); g.fillStyle = przebiegi && !q.blysk ? "#b3261e" : "#111"; g.font = "13px sans-serif";
+    g.fillText(`${strzaly.length - zdj.length + i + 1}. siła ${Math.round(q.max)}, klatek ${q.n}`, x, y + 166);
+    g.fillText(q.blysk ? `błysk ${q.blysk.nr}, błąd ${pl(q.blysk.blad, 1)} mm` : przebiegi ? "fałszywy" : "", x, y + 181);
+  });
+  return c;
 }
-async function wyslij() {
-  const g = $("wyslij"), k = new AbortController(), limit = setTimeout(() => k.abort(), 10000);
-  g.disabled = true; g.textContent = "Wysyłam…";
-  let ok = false;
-  try { ok = (await fetch(ODBIORCA, { method: "POST", body: doWyslania(), credentials: "omit", referrerPolicy: "no-referrer", signal: k.signal })).ok; } catch (e) { /* brak sieci albo limit czasu: napis nizej */ }
-  clearTimeout(limit);
-  g.disabled = false; g.textContent = ok ? "Wysłane, dziękuję" : "Nie wyszło. Użyj „Kopiuj wynik”";
-  setTimeout(() => g.textContent = "Wyślij wynik", 4000);
+const plikWyniku = c => new File([Uint8Array.from(atob(c.toDataURL("image/png").split(",")[1]), z => z.charCodeAt(0))], "test_aparatu.png", { type: "image/png" });
+async function udostepnij() {
+  try { await navigator.share({ files: [plikWyniku(obrazWyniku())] }); }
+  catch (e) { if (e.name !== "AbortError") kopiuj(); }
 }
 async function kopiuj() {
   const w = wynik(), p = $("wynik");
@@ -327,11 +468,11 @@ async function kopiuj() {
 }
 
 /* ---- blyski na ekranie komputera ---- */
-function ekran(ile = 20, odstep = 1300, trwa = 60) {
+function ekran(ile = PUNKTY.length, odstep = ODSTEP * 1000, trwa = 60) {
   const e = $("ekran"), c = e.querySelector("canvas"), g = c.getContext("2d"), napis = e.querySelector("p");
   e.style.display = "block";
   if (e.requestFullscreen) e.requestFullscreen().catch(() => {});
-  let nr = 0, od = null, start = null, koniec = false, x, y;
+  let nr = 0, od = null, start = null, koniec = false;
   const stop = () => { koniec = true; e.style.display = "none"; if (document.fullscreenElement) document.exitFullscreen(); };
   e.onclick = stop;
   const rys = t => {
@@ -339,14 +480,22 @@ function ekran(ile = 20, odstep = 1300, trwa = 60) {
     requestAnimationFrame(rys);
     if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
     start = start ?? t;
-    const m = Math.min(c.width, c.height), sx = c.width / 2, sy = c.height / 2;
+    const m = Math.min(c.width / 198, c.height / 268), x0 = c.width / 2, y0 = (c.height - 268 * m) / 2 + 134 * m;       // [px/mm] i srodek tarczy
+    const kolo = (x, y, r) => { g.beginPath(); g.arc(x0 + x * m, y0 - y * m, r * m, 0, 7); };
     g.fillStyle = "#6e6e6e"; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = "#7a1717"; g.beginPath(); g.arc(sx, sy, m * .16, 0, 7); g.fill();
+    g.fillStyle = "#7a1717"; kolo(0, 0, 20); g.fill();
     g.strokeStyle = "#3a3a3a"; g.lineWidth = 2;
-    for (const r of [.04, .08, .12, .2, .26]) { g.beginPath(); g.arc(sx, sy, m * r, 0, 7); g.stroke(); }
-    if (od === null && nr < ile && t - start > 3000 + nr * odstep) { od = t; nr++; const a = Math.random() * 7, r = m * .24 * Math.sqrt(Math.random()); x = sx + r * Math.cos(a); y = sy + r * Math.sin(a); }
+    for (const r of [5, 10, 15, 25, 30, 35, 40, 45, 50]) { kolo(0, 0, r); g.stroke(); }
+    ROGI.forEach(([x, y], k) => {
+      const X = v => Math.round(x0 + (x + v - SRODEK[0]) * m), Y = v => Math.round(y0 + (y + v - SRODEK[1]) * m), kod = KODY[EKRAN][k];
+      g.fillStyle = "#8c8c8c"; g.fillRect(X(-3), Y(-3), X(BOK + 3) - X(-3), Y(BOK + 3) - Y(-3));
+      g.fillStyle = "#050505"; g.fillRect(X(0), Y(0), X(BOK) - X(0), Y(BOK) - Y(0));
+      g.fillStyle = "#8c8c8c";
+      for (let i = 0; i < 25; i++) if (kod >> (24 - i) & 1) { const u = 1 + i % 5, v = 1 + Math.floor(i / 5), b = BOK / 7; g.fillRect(X(u * b), Y(v * b), X((u + 1) * b) - X(u * b), Y((v + 1) * b) - Y(v * b)); }
+    });
+    if (od === null && nr < ile && t - start > 3000 + nr * odstep) { od = t; nr++; }
     if (od !== null) {
-      if (t - od < trwa - 4) { const p = g.createRadialGradient(x, y, 0, x, y, m * .03); p.addColorStop(0, "#ff2a1a"); p.addColorStop(.5, "#ff1a10"); p.addColorStop(1, "rgba(255,20,10,0)"); g.fillStyle = p; g.beginPath(); g.arc(x, y, m * .03, 0, 7); g.fill(); }
+      if (t - od < trwa - 4) { const [x, y] = PUNKTY[nr - 1], p = g.createRadialGradient(x0 + x * m, y0 - y * m, 0, x0 + x * m, y0 - y * m, 3.8 * m); p.addColorStop(0, "#ff2a1a"); p.addColorStop(.5, "#ff1a10"); p.addColorStop(1, "rgba(255,20,10,0)"); g.fillStyle = p; kolo(x, y, 3.8); g.fill(); }
       else od = null;
     }
     napis.textContent = nr < ile || od !== null ? `Błysk ${nr} z ${ile}. Kliknij, żeby przerwać.` : `Koniec: było ${ile} błysków. Kliknij, żeby zamknąć.`;
@@ -356,7 +505,8 @@ function ekran(ile = 20, odstep = 1300, trwa = 60) {
 
 $("start").onclick = wlacz;
 $("zeruj").onclick = zeruj;
-$("wyslij").onclick = wyslij;
+$("udostepnij").onclick = udostepnij;
+$("udostepnij").hidden = !(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.png", { type: "image/png" })] }));
 $("kopiuj").onclick = kopiuj;
 $("rozdz").onclick = () => { hd = !hd; $("rozdz").textContent = hd ? "Przełącz na 720p" : "Przełącz na 1080p"; wlacz(); };
 $("blyski").onclick = () => ekran();
