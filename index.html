@@ -80,11 +80,15 @@ const PROG = 12;              // najmniejszy skok czerwieni po wygladzeniu (0-25
 
 const ZASIEG = 8;             // drzenie reki: szukamy przesuniecia obrazu do 8 pol po 4 piksele
 
+/* O ile bardziej czerwono jest teraz (r, g) niz przedtem (r0, g0). Bialy odblask podnosi tez zielony, wiec odpada.
+   Na jasnym czerwonym polu czerwien nie ma dokad rosnac, a przeswietlona kropka robi sie rozowa: tam liczy sie samo rozjasnienie. */
+const przyrost = (r, g, r0, g0) => { const u = r - r0, v = g - g0; return v <= 0 ? u : r0 > 180 && r0 - g0 > 60 && v > u / 3 ? (u + v) / 2 : u - v; };
+
 class Wykrywacz {
   constructor(W, H) {
     this.W = W; this.H = H; this.w = Math.ceil(W / 4); this.h = Math.ceil(H / 4);
     this.bufor = []; this.wolne = [];                       // ostatnie klatki (czerwony, zielony i zielony 4 razy mniejszy) i tablice do ponownego uzycia
-    this.d = new Int16Array(W * H); this.t = new Int16Array(W * H); this.s = new Int32Array(W); this.stos = new Int32Array(W * H); this.pkt = new Int32Array(W * H);
+    this.d = new Int16Array(W * H); this.t = new Int16Array(W * H); this.s = new Int32Array(W); this.stos = new Int32Array(W * H); this.pkt = new Int32Array(W * H); this.skala = new Uint8Array(256);
     this.blysk = null;
   }
 
@@ -96,8 +100,9 @@ class Wykrywacz {
     b.t = t;
     while (buf.length > 1 && t - buf[1].t >= WSTECZ - 1e-6) this.wolne.push(buf.shift());
     const wiek = buf.length ? t - buf[0].t : 0, z = wiek >= WSTECZ - 1e-6 && wiek < 4 * WSTECZ ? this.przesuniecie(b, buf[0]) : null;
+    this.slad = null;                                       // najsilniejsza zmiana, ktora nie zostala blyskiem, i dlaczego
     let p = z && z.zgodny ? this.szukaj(b, buf[0], z) : null;
-    if (p && this.blysk && p.skok < 2 * this.blysk.max && Math.hypot(p.x - this.blysk.x, p.y - this.blysk.y) > 25) p = null;           // cos innego i nie silniejszego w innym miejscu
+    if (p && this.blysk && p.skok < 2 * this.blysk.max && Math.hypot(p.x - this.blysk.x, p.y - this.blysk.y) > 25) { this.slad = { sila: p.skok, co: "zajęty innym śladem" }; p = null; }           // cos innego i nie silniejszego w innym miejscu
     const w = { p, wyrazna: false, strzal: null, dlugi: false, ruszony: false };
     if (p) {
       const q = this.blysk && p.skok < 2 * this.blysk.max ? this.blysk : (this.blysk = { od: t, n: 0, max: 0, p });          // duzo silniejszy: blysk zaczyna sie teraz, wczesniej byl tylko slaby slad
@@ -106,12 +111,12 @@ class Wykrywacz {
       q.n++; q.max = Math.max(q.max, p.skok);
     } else if (this.blysk && t - this.blysk.do > .12) {
       const q = this.blysk, v = this.przesuniecie(q.obraz, b), x = q.p.x + v.w(q.p.x, q.p.y).dx, y = q.p.y + v.w(q.p.x, q.p.y).dy; this.blysk = null;        // gdzie to miejsce jest teraz
-      const zostalo = this.srednia(r, { x, y }) - q.p.tlo;
+      const zostalo = v.jas * this.srednia(r, { x, y }) - q.p.tlo;
       w.dlugi = q.do - q.od > MAX_BLYSK || (v.zgodny && zostalo > .5 * q.p.skok);              // swieci dalej: to nie blysk
-      w.ruszony = !w.dlugi && (!v.zgodny || !this.nowa(q.obraz, q.p, b, x - q.p.x, y - q.p.y));                 // obraz uciekl albo to czerwona rzecz, ktora tylko sie przesuwa
+      w.ruszony = !w.dlugi && (!v.zgodny || !this.nowa(q.obraz, q.p, b, x - q.p.x, y - q.p.y, v.jas));                 // obraz uciekl albo to czerwona rzecz, ktora tylko sie przesuwa
       q.obraz = null;
       q.teraz = { x, y };
-      if (!w.dlugi && !w.ruszony) w.strzal = q;
+      if (!w.dlugi && !w.ruszony) w.strzal = q; else w.odrzut = { od: q.od, sila: q.max, co: w.dlugi ? "świecił za długo" : "uznany za ruch" };
     }
     buf.push(b);
     return w;
@@ -126,8 +131,20 @@ class Wykrywacz {
       const o = [Math.round(x * W / 3), Math.round(y * H / 5), Math.round((x + 1) * W / 3), Math.round((y + 1) * H / 5)], d = z && v.zgodny && this.dopasuj(k.g, f.g, W, H, o, 3, 25, 4, c.dx, c.dy) || c;
       v.pola.push({ o, dx: d.dx, dy: d.dy });
     }
+    v.jas = v.zgodny ? this.jasniej(k.g, f.g, v.pola) : 1;
     v.w = (x, y) => v.pola[Math.min(4, Math.max(0, Math.floor(y * 5 / H))) * 3 + Math.min(2, Math.max(0, Math.floor(x * 3 / W)))];
     return v;
+  }
+
+  /* Ile razy obraz k jest jasniejszy od f: aparat sam zmienia naswietlanie, a wtedy cale czerwone pole rosnie i udaje kropke. Srodkowa z pol, wiec cien albo lampa w kilku polach nie szkodzi. */
+  jasniej(k, f, pola) {
+    const { W, H } = this, w = [];
+    for (const { o: [x0, y0, x1, y1], dx, dy } of pola) {
+      let a = 0, b = 0;
+      for (let y = Math.max(y0, -dy); y < Math.min(y1, H - dy); y += 5) for (let i = y * W + Math.max(x0, -dx), n = y * W + Math.min(x1, W - dx), s = dy * W + dx; i < n; i += 5) if (k[i] > 20 && k[i] < 240 && f[i + s] > 20 && f[i + s] < 240) { a += k[i]; b += f[i + s]; }
+      if (b > 5000) w.push(a / b);
+    }
+    return w.length ? w.sort((a, b) => a - b)[w.length >> 1] : 1;
   }
 
   /* Najlepsze przesuniecie obszaru do M pikseli od (cx, cy). Porownuje skosne roznice jasnosci, wiec lampa i cien nie przeszkadzaja. reszta: jaka czesc roznic nie pasuje. */
@@ -151,17 +168,17 @@ class Wykrywacz {
 
   /* Czy plamki p z obrazu k naprawde nie ma w obrazie f. (dx, dy): gdzie w f jest to miejsce. Okolica plamki jest dopasowana jeszcze raz, dokladnie:
      brzeg czerwonej rzeczy, ktora sie tylko przesunela, wtedy znika, a blysk zostaje. */
-  nowa(k, p, f, dx, dy) {
+  nowa(k, p, f, dx, dy, jas) {
     const { W, H, pkt } = this, X = Math.round(p.x), Y = Math.round(p.y), M = 5, R = 27;
     let ile = 0, naj = Infinity, mx = dx, my = dy;
     for (let y = Math.max(0, M - dy, Y - R); y <= Math.min(H - 1, H - 1 - M - dy, Y + R); y += 3) for (let x = Math.max(0, M - dx, X - R); x <= Math.min(W - 1, W - 1 - M - dx, X + R); x += 3) pkt[ile++] = y * W + x;
     for (let v = dy - M; v <= dy + M; v++) for (let u = dx - M; u <= dx + M; u++) {
       const o = v * W + u;
       let r = 0;
-      for (let n = 0; n < ile && r < naj; n++) { const i = pkt[n]; r += Math.abs(k.r[i] - f.r[i + o]) + Math.abs(k.g[i] - f.g[i + o]); }
+      for (let n = 0; n < ile && r < naj; n++) { const i = pkt[n]; r += Math.abs(k.r[i] - jas * f.r[i + o]) + Math.abs(k.g[i] - jas * f.g[i + o]); }
       if (r < naj) { naj = r; mx = u; my = v; }
     }
-    const wzrost = (x, y, u, v) => { const q = { x, y }, w = { x: x + mx + u, y: y + my + v }; return this.srednia(k.r, q) - this.srednia(f.r, w) - Math.max(0, this.srednia(k.g, q) - this.srednia(f.g, w)); };
+    const wzrost = (x, y, u, v) => { const q = { x, y }, w = { x: x + mx + u, y: y + my + v }; return przyrost(this.srednia(k.r, q), this.srednia(k.g, q), Math.min(255, jas * this.srednia(f.r, w)), Math.min(255, jas * this.srednia(f.g, w))); };
     let bylo = 0, jest = 0;                                 // cala kropka: srodek przeswietlonej jest bialy, a czesc moze lezec na brzegu pola
     for (let y = p.y - 12; y <= p.y + 12; y += 3) for (let x = p.x - 12; x <= p.x + 12; x += 3) {
       const v = wzrost(x, y, dx - mx, dy - my);
@@ -192,11 +209,11 @@ class Wykrywacz {
 
   /* Zwarta czerwona plamka, ktorej nie bylo chwile wczesniej. z: gdzie wtedy bylo kazde pole obrazu. Bialy odblask podnosi tez zielony, wiec odpada. */
   szukaj(b, o, z) {
-    const { W, H, d } = this, n = W * H, { r, g } = b, R = o.r, G = o.g;
+    const { W, H, d } = this, n = W * H, { r, g } = b, R = o.r, G = o.g, J = this.skala;
+    for (let i = 0; i < 256; i++) J[i] = Math.min(255, Math.round(i * z.jas));
     d.fill(0);                                              // brzeg, ktorego wczesniej nie bylo widac, zostaje pusty
     for (const { o: [x0, y0, x1, y1], dx, dy } of z.pola) for (let y = Math.max(y0, -dy); y < Math.min(y1, H - dy); y++) for (let i = y * W + Math.max(x0, -dx), k = y * W + Math.min(x1, W - dx), s = dy * W + dx; i < k; i++) {
-      const v = g[i] - G[i + s];
-      d[i] = r[i] - R[i + s] - (v > 0 ? v : 0);
+      d[i] = przyrost(r[i], g[i], J[R[i + s]], J[G[i + s]]);
     }
     this.wygladz();
     let szum = 0, m = 0, naj = 0;
@@ -205,13 +222,14 @@ class Wykrywacz {
       let max = 0, gdzie = 0;
       for (let i = 0; i < n; i++) if (d[i] > max) { max = d[i]; gdzie = i; }
       naj = naj || max;
-      if (max < Math.max(25 * PROG, 8 * szum / m, .4 * naj)) return null;
+      const slad = co => { this.slad = this.slad || { sila: max / 25, co }; };
+      if (max < Math.max(25 * PROG, 8 * szum / m, .4 * naj)) return slad("za słaby"), null;
       const w = this.plamka(gdzie, max);
-      if (!w) continue;
+      if (!w) { slad("zły kształt"); continue; }
       const v = z.w(w.x, w.y);
       if (w.x < 8 || w.y < 8 || w.x > W - 9 || w.y > H - 9) continue;                          // na samym brzegu kadru rzeczy pojawiaja sie i znikaja
-      if (!this.nowa(b, w, o, v.dx, v.dy)) continue;
-      w.tlo = this.srednia(o.r, { x: w.x + v.dx, y: w.y + v.dy });
+      if (!this.nowa(b, w, o, v.dx, v.dy, z.jas)) { slad("wygląda na przesunięcie"); continue; }
+      w.tlo = Math.min(255, z.jas * this.srednia(o.r, { x: w.x + v.dx, y: w.y + v.dy }));
       return w;
     }
     return null;
@@ -357,11 +375,21 @@ function porownaj(strzaly) {
     przebiegi++;
   }
 }
+/* Ktore blyski z ekranu nie zostaly strzalami i co strona wtedy widziala. slady: { od, sila, co } odrzucone po drodze. Tylko dla jednego przebiegu. */
+function zgubione(strzaly, slady) {
+  const tak = strzaly.filter(s => s.blysk), pocz = tak.map(s => s.od - (s.blysk.nr - 1) * ODSTEP).sort((a, b) => a - b)[tak.length >> 1], w = [];
+  for (let k = 0; k < PUNKTY.length; k++) {
+    if (tak.some(s => s.blysk.nr === k + 1)) continue;
+    const t = pocz + k * ODSTEP, s = slady.filter(q => Math.abs(q.od - t) < .35).sort((a, b) => b.sila - a.sila)[0];
+    w.push({ nr: k + 1, mm: Math.hypot(...PUNKTY[k]), co: s ? s.co : "nic nie widać", sila: s ? s.sila : 0 });
+  }
+  return w;
+}
 /* ==== KONIEC KODOW ==== */
 
 let strumien = null, hd = false, klucz = 0, blokada = null;
 let cm, wyk, W = 0, H = 0, foto = null, papierBlysku = 0;
-let strzaly = [], dlugie = 0, ruszone = 0, jasnosc = 0, pomiary = [], tarcza = null, szukano = -9, przebiegi = 0;
+let slady = [], strzaly = [], dlugie = 0, ruszone = 0, jasnosc = 0, pomiary = [], tarcza = null, szukano = -9, przebiegi = 0;
 
 function blad(t) { $("blad").textContent = t; $("blad").hidden = !t; }
 
@@ -432,6 +460,9 @@ function klatka(t, meta, teraz) {
   const w = wyk.klatka(cm.getImageData(0, 0, W, H).data, t);
   if (w.wyrazna) { foto = zdjecie(w.p); klatkaBlysku = duzaKlatka(klatkaBlysku); papierBlysku = wyk.papier(RAMKA); rysujRamke(w.p); }        // jasnosc z chwili blysku, nie z chwili patrzenia
   if (w.dlugi || w.ruszony) { if (w.dlugi) dlugie++; else ruszone++; rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined); }      // to nie byl strzal: kolko wraca na poprzedni
+  if (wyk.slad) slady.push({ od: t, ...wyk.slad });
+  if (w.odrzut) slady.push(w.odrzut);
+  if (slady.length > 9000) slady.splice(0, 3000);
   if (w.strzal) {                                             // tuz po strzale jest spokoj, wiec szukanie kodow niczego nie zgubi
     const q = w.strzal, p = !szukajTarczy(t, klatkaBlysku) && szukajTarczy(t) ? q.teraz : q.p;             // kody z tej samej klatki co blysk: reka zdazy sie potem ruszyc
     strzaly.push({ ...q, foto, mm: tarcza && tarcza.mm((p.x + .5) / W, (p.y + .5) / W), papier: papierBlysku, po: strzaly.length ? q.od - strzaly[strzaly.length - 1].od : null });
@@ -487,7 +518,7 @@ function pokaz() {
   $("porownanie").hidden = !przebiegi;
   if (przebiegi) {
     const tak = strzaly.filter(q => q.blysk), nie = strzaly.filter(q => !q.blysk), b = tak.map(q => q.blysk.blad), sila = t => t.length ? `${Math.round(Math.min(...t.map(q => q.max)))}–${Math.round(Math.max(...t.map(q => q.max)))}` : "brak", z = PUNKTY.length * przebiegi;
-    ustaw("po", `${tak.length} z ${z}`, tak.length > .9 * z && !nie.length ? "dobrze" : "slabo", `Fałszywe: ${nie.length}${nie.length ? ` (przed pierwszym błyskiem ${nie.filter(q => q.od < tak[0].od).length}, po ostatnim ${nie.filter(q => q.od > tak[tak.length - 1].od).length})` : ""}. Średni błąd ${pl(b.reduce((x, y) => x + y, 0) / b.length, 1)} mm, największy ${pl(Math.max(...b), 1)} mm. Ruch ręki przy błyskach: do ${Math.round(Math.max(...tak.map(q => q.ruch)))} pikseli. Siła zgodnych ${sila(tak)}, fałszywych ${sila(nie)}.`);
+    ustaw("po", `${tak.length} z ${z}`, tak.length > .9 * z && !nie.length ? "dobrze" : "slabo", `Fałszywe: ${nie.length}${nie.length ? ` (przed pierwszym błyskiem ${nie.filter(q => q.od < tak[0].od).length}, po ostatnim ${nie.filter(q => q.od > tak[tak.length - 1].od).length})` : ""}. Średni błąd ${pl(b.reduce((x, y) => x + y, 0) / b.length, 1)} mm, największy ${pl(Math.max(...b), 1)} mm. Ruch ręki przy błyskach: do ${Math.round(Math.max(...tak.map(q => q.ruch)))} pikseli. Siła zgodnych ${sila(tak)}, fałszywych ${sila(nie)}.` + (przebiegi === 1 && tak.length < z ? ` Zgubione: ${zgubione(strzaly, slady).map(q => `nr ${q.nr} (${Math.round(q.mm)} mm od środka, ${q.co}${q.sila ? " " + Math.round(q.sila) : ""})`).join(", ")}.` : ""));
   }
   const szybkie = strzaly.filter(q => q.po != null && q.po < 1).length, sily = strzaly.map(q => q.max);
   ustaw("bl", String(n), n ? "dobrze" : "", (n ? `Szybciej niż sekundę po poprzednim: ${szybkie}. Siła od ${Math.round(Math.min(...sily))} do ${Math.round(Math.max(...sily))}. ` : "Każdy błysk doda niżej zdjęcie. ") + (ruszone ? `Pominięte, bo telefon się ruszał: ${ruszone}. ` : "") + (dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : ""));
@@ -512,7 +543,7 @@ function szukajTarczy(t, obraz = duzy = duzaKlatka(duzy)) {
   rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined);
   return !!nowa;
 }
-function zeruj() { strzaly = []; dlugie = ruszone = przebiegi = 0; tarcza = null; szukano = -9; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
+function zeruj() { strzaly = []; slady = []; dlugie = ruszone = przebiegi = 0; tarcza = null; szukano = -9; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
 
 function wynik() {
   const l = liczby() || {}, t = strumien.getVideoTracks()[0], u = t.getSettings(), c = t.getCapabilities ? t.getCapabilities() : {};
