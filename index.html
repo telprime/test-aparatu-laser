@@ -78,6 +78,8 @@ const WSTECZ = 0.10;          // porownanie z obrazem sprzed tylu sekund
 const MAX_BLYSK = 0.25;       // dluzsze swiecenie to nie strzal
 const PROG = 12;              // najmniejszy skok czerwieni po wygladzeniu (0-255)
 
+const PRZESUW = 4;            // obraz przesuniety o wiecej pikseli: ruszal sie telefon, a nie laser
+
 class Wykrywacz {
   constructor(W, H) {
     this.W = W; this.H = H;
@@ -86,16 +88,16 @@ class Wykrywacz {
     this.blysk = null;
   }
 
-  /* Jedna klatka RGBA z chwili t [s]. Zwraca { p: plamka albo null, wyrazna: czy zrobic zdjecie, strzal: zakonczony blysk albo null, dlugi } */
+  /* Jedna klatka RGBA z chwili t [s]. Zwraca { p: plamka albo null, wyrazna: czy zrobic zdjecie, strzal: zakonczony blysk albo null, dlugi, ruszony } */
   klatka(a, t) {
     const n = this.W * this.H, buf = this.bufor, b = this.wolne.pop() || { r: new Uint8Array(n), g: new Uint8Array(n) };
     for (let i = 0, j = 0; i < n; i++, j += 4) { b.r[i] = a[j]; b.g[i] = a[j + 1]; }
     b.t = t;
     while (buf.length > 1 && t - buf[1].t >= WSTECZ - 1e-6) this.wolne.push(buf.shift());
     const wiek = buf.length ? t - buf[0].t : 0, p = wiek >= WSTECZ - 1e-6 && wiek < 4 * WSTECZ ? this.szukaj(b, buf[0]) : null;
-    const w = { p, wyrazna: false, strzal: null, dlugi: false };
+    const w = { p, wyrazna: false, strzal: null, dlugi: false, ruszony: false };
     if (p) {
-      const q = this.blysk || (this.blysk = { od: t, n: 0, max: 0, p });
+      const q = this.blysk || (this.blysk = { od: t, n: 0, max: 0, p, przed: buf[0].g.slice() });
       q.do = t; q.n++;
       if (p.skok > 2 * q.max) { q.p = p; w.wyrazna = true; }                                   // pierwsza wyrazna klatka: pozniej lufa juz ucieka
       q.max = Math.max(q.max, p.skok);
@@ -103,10 +105,29 @@ class Wykrywacz {
       const q = this.blysk; this.blysk = null;
       const zostalo = this.srednia(b.r, q.p) - q.p.tlo;
       w.dlugi = q.do - q.od > MAX_BLYSK || zostalo > .5 * q.p.skok;                            // swieci dalej: to nie blysk
-      if (!w.dlugi) w.strzal = q;
+      w.ruszony = !w.dlugi && this.przesuniecie(q.przed, b.g) > PRZESUW;                       // np. czerwone kolo, ktore samo przejechalo przez kadr
+      q.przed = null;
+      if (!w.dlugi && !w.ruszony) w.strzal = q;
     }
     buf.push(b);
     return w;
+  }
+
+  /* O ile pikseli przesunal sie obraz (szuka do 8). Porownuje skosne roznice jasnosci, wiec lampa i cien nie przeszkadzaja. 99: obraz jest calkiem inny. */
+  przesuniecie(o, g) {
+    const { W, H } = this, s = 2 * W + 2, M = 8, pkt = [];
+    let suma = 0, naj = Infinity, ile = 0;
+    for (let y = M; y < H - M - 2; y += 3) for (let x = M + y % 3; x < W - M - 2; x += 3) { const i = y * W + x; if (Math.abs(o[i + s] - o[i]) > 25) pkt.push(i); }
+    const co = Math.ceil(pkt.length / 1500);
+    if (pkt.length < 40) return 0;                            // gladka sciana: nie ma czego porownac
+    for (let k = 0; k < pkt.length; k += co) suma += Math.abs(o[pkt[k] + s] - o[pkt[k]]);
+    for (let dy = -M; dy <= M; dy++) for (let dx = -M; dx <= M; dx++) {
+      const d = dy * W + dx;
+      let r = 0;
+      for (let k = 0; k < pkt.length && r < naj; k += co) { const i = pkt[k]; r += Math.abs(g[i + d + s] - g[i + d] - o[i + s] + o[i]); }
+      if (r < naj) { naj = r; ile = Math.hypot(dx, dy); }
+    }
+    return naj > .7 * suma ? 99 : ile;
   }
 
   /* Srednia z kwadratu 5 x 5: szum maleje 5 razy, a plamka zostaje. */
@@ -286,7 +307,7 @@ function porownaj(strzaly) {
 
 let strumien = null, hd = false, klucz = 0, blokada = null;
 let cm, wyk, W = 0, H = 0, foto = null, papierBlysku = 0;
-let strzaly = [], dlugie = 0, jasnosc = 0, pomiary = [], tarcza = null, szukano = -9, przebiegi = 0;
+let strzaly = [], dlugie = 0, ruszone = 0, jasnosc = 0, pomiary = [], tarcza = null, szukano = -9, przebiegi = 0;
 
 function blad(t) { $("blad").textContent = t; $("blad").hidden = !t; }
 
@@ -356,10 +377,10 @@ function klatka(t, meta, teraz) {
   cm.drawImage(film, 0, 0, W, H);
   const w = wyk.klatka(cm.getImageData(0, 0, W, H).data, t);
   if (w.wyrazna) { foto = zdjecie(w.p); papierBlysku = wyk.papier(RAMKA); rysujRamke(w.p); }        // jasnosc z chwili blysku, nie z chwili patrzenia
-  if (w.dlugi) { dlugie++; rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined); }      // to nie byl strzal: kolko wraca na poprzedni
+  if (w.dlugi || w.ruszony) { if (w.dlugi) dlugie++; else ruszone++; rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined); }      // to nie byl strzal: kolko wraca na poprzedni
   if (w.strzal || (!wyk.blysk && !tarcza && t - szukano > 1)) szukajTarczy(t);           // tuz po strzale jest spokoj, wiec szukanie kodow niczego nie zgubi
   if (w.strzal) { strzaly.push({ ...w.strzal, foto, mm: tarcza && tarcza.mm((w.strzal.p.x + .5) / W, (w.strzal.p.y + .5) / W), papier: papierBlysku, po: strzaly.length ? w.strzal.od - strzaly[strzaly.length - 1].od : null }); przebiegi = tarcza && tarcza.zestaw === EKRAN ? porownaj(strzaly) : 0; dodaj(strzaly[strzaly.length - 1]); }
-  if (w.dlugi || w.strzal) pokaz();
+  if (w.dlugi || w.ruszony || w.strzal) pokaz();
   if (pomiary.length % 15 === 0) jasnosc = wyk.papier(RAMKA);
   const ms = performance.now() - t0;
   pomiary.push({ teraz, ms, nr: meta ? meta.presentedFrames : null });
@@ -408,10 +429,10 @@ function pokaz() {
   $("porownanie").hidden = !przebiegi;
   if (przebiegi) {
     const tak = strzaly.filter(q => q.blysk), nie = strzaly.filter(q => !q.blysk), b = tak.map(q => q.blysk.blad), sila = t => t.length ? `${Math.round(Math.min(...t.map(q => q.max)))}–${Math.round(Math.max(...t.map(q => q.max)))}` : "brak", z = PUNKTY.length * przebiegi;
-    ustaw("po", `${tak.length} z ${z}`, tak.length > .9 * z && !nie.length ? "dobrze" : "slabo", `Fałszywe: ${nie.length}. Średni błąd ${pl(b.reduce((x, y) => x + y, 0) / b.length, 1)} mm, największy ${pl(Math.max(...b), 1)} mm. Siła zgodnych ${sila(tak)}, fałszywych ${sila(nie)}.`);
+    ustaw("po", `${tak.length} z ${z}`, tak.length > .9 * z && !nie.length ? "dobrze" : "slabo", `Fałszywe: ${nie.length}${nie.length ? ` (przed pierwszym błyskiem ${nie.filter(q => q.od < tak[0].od).length}, po ostatnim ${nie.filter(q => q.od > tak[tak.length - 1].od).length})` : ""}. Średni błąd ${pl(b.reduce((x, y) => x + y, 0) / b.length, 1)} mm, największy ${pl(Math.max(...b), 1)} mm. Siła zgodnych ${sila(tak)}, fałszywych ${sila(nie)}.`);
   }
   const szybkie = strzaly.filter(q => q.po != null && q.po < 1).length, sily = strzaly.map(q => q.max);
-  ustaw("bl", String(n), n ? "dobrze" : "", (n ? `Szybciej niż sekundę po poprzednim: ${szybkie}. Siła od ${Math.round(Math.min(...sily))} do ${Math.round(Math.max(...sily))}. ` : "Każdy błysk doda niżej zdjęcie. ") + (dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : ""));
+  ustaw("bl", String(n), n ? "dobrze" : "", (n ? `Szybciej niż sekundę po poprzednim: ${szybkie}. Siła od ${Math.round(Math.min(...sily))} do ${Math.round(Math.max(...sily))}. ` : "Każdy błysk doda niżej zdjęcie. ") + (ruszone ? `Pominięte, bo telefon się ruszał: ${ruszone}. ` : "") + (dlugie ? `Pominięte dłuższe świecenia: ${dlugie}.` : ""));
 }
 
 const miejsce = q => !q.mm ? "" : `${pl(Math.abs(q.mm[0]))} mm w ${q.mm[0] < 0 ? "lewo" : "prawo"}, ${pl(Math.abs(q.mm[1]))} mm w ${q.mm[1] < 0 ? "dół" : "górę"}. `;
@@ -428,13 +449,13 @@ function szukajTarczy(t) {
   $("kody").className = tarcza ? "dobrze" : "slabo";
   rysujRamke(strzaly.length ? strzaly[strzaly.length - 1].p : undefined);
 }
-function zeruj() { strzaly = []; dlugie = przebiegi = 0; tarcza = null; szukano = -9; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
+function zeruj() { strzaly = []; dlugie = ruszone = przebiegi = 0; tarcza = null; szukano = -9; $("zdjecia").replaceChildren(); if (W) rysujRamke(); pokaz(); }
 
 function wynik() {
   const l = liczby() || {}, t = strumien.getVideoTracks()[0], u = t.getSettings(), c = t.getCapabilities ? t.getCapabilities() : {};
   return ["Test aparatu", "telefon: " + navigator.userAgent, `obraz: ${film.videoWidth}x${film.videoHeight}, ustawione ${u.width}x${u.height}, ${u.frameRate} kl./s`,
     `klatki: przetworzone ${pl(l.kl || 0, 1)}, z aparatu ${pl(l.dane || 0, 1)} na sekundę${film.requestVideoFrameCallback ? "" : " (bez rVFC)"}`, `obliczenia: ${pl(l.ms || 0, 1)} ms, najwolniejsze ${pl(l.ms95 || 0, 1)} ms`,
-    `jasność papieru: teraz ${jasnosc}, przy błyskach ${strzaly.map(q => q.papier).join(" ") || "brak"}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}`, "kody: " + (tarcza ? `${tarcza.ile} z 4, niedokładność ${pl(tarcza.blad, 1)} mm` : "nie widać"), przebiegi ? `${$("po").textContent} zgodnych. ${$("po2").textContent}` : "bez porównania z ekranem",
+    `jasność papieru: teraz ${jasnosc}, przy błyskach ${strzaly.map(q => q.papier).join(" ") || "brak"}`, `błyski: ${strzaly.length}, dłuższe świecenia: ${dlugie}, przy ruchu telefonu: ${ruszone}`, "kody: " + (tarcza ? `${tarcza.ile} z 4, niedokładność ${pl(tarcza.blad, 1)} mm` : "nie widać"), przebiegi ? `${$("po").textContent} zgodnych. ${$("po2").textContent}` : "bez porównania z ekranem",
     "nr klatki/siła/sekundy od poprzedniego/mm w prawo/mm w górę/błąd: " + strzaly.map((q, i) => `${i + 1} ${q.n}/${Math.round(q.max)}/${q.po == null ? "-" : pl(q.po, 1)}/${q.mm ? q.mm.map(v => Math.round(v) || 0).join("/") : "-/-"}/${q.blysk ? pl(q.blysk.blad, 1) : przebiegi ? "fałszywy" : "-"}`).join("; "),
     "blokada wygaszania: " + (blokada ? "działa" : "nie"), "możliwości: " + JSON.stringify(c, (k, v) => /^(deviceId|groupId)$/.test(k) ? undefined : v)].join("\n");
 }
