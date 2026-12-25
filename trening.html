@@ -69,6 +69,10 @@
   .kolo-stan { padding: 8px 12px; border-radius: 10px; background: var(--tlo2); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
   .kolo-wynik { border-left: 4px solid #ffb000; padding: 2px 0 2px 10px; margin: 0 0 10px; } .kolo-wynik p { margin: 0 0 4px; } #liczba-treningu, .kolo-historia { font-weight: 600; }
   .strzaly li.nie { color: var(--zle); }
+  .suwak { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-weight: 600; } .suwak input { width: 100%; min-height: 44px; margin: 0; }
+  .pole-wyboru { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 14px; color: var(--tekst2); }
+  select { font: inherit; font-size: 16px; min-height: 46px; padding: 0 10px; border: 1px solid var(--linia); border-radius: 10px; background: var(--tlo); color: var(--tekst); width: 100%; }
+  #huk-seria.z-hukiem { color: var(--zle); } .huk-wynik { border-left: 4px solid var(--zle); padding: 2px 0 2px 10px; margin: 0 0 10px; font-weight: 600; }
   .karta { border: 1px solid var(--linia); border-radius: 12px; padding: 12px; margin: 10px 0; }
   .wynik { display: grid; grid-template-columns: minmax(120px, 170px) 1fr; gap: 12px; align-items: start; }
   @media (max-width: 400px) { .wynik { grid-template-columns: 1fr; } .wynik svg { max-width: 220px; margin: 0 auto; } }
@@ -103,7 +107,26 @@
       <legend>Tryb treningu</legend>
       <label class="przelacznik"><input type="radio" name="tryb" id="tryb-strzaly" value="strzaly" checked> Zwykłe serie</label>
       <label class="przelacznik"><input type="radio" name="tryb" id="tryb-kolo" value="kolo"> Zwężające się koło: po zaliczonej serii koło maleje, po niezaliczonej rośnie</label>
+      <label class="przelacznik"><input type="radio" name="tryb" id="tryb-huk" value="huk"> Huk w słuchawkach: czy czekanie na huk psuje strzał (serie losowo z hukiem albo w ciszy)</label>
     </fieldset>
+    <div id="huk-ustawienia" class="karta" hidden>
+      <p><b>Przed pierwszym użyciem:</b> załóż słuchawki, ustaw głośność telefonu mniej więcej na połowę i naciśnij „Próbny huk”. Huk ma być wyraźny, ale nie nieprzyjemny.
+        Aplikacja nigdy nie zagra głośniej niż −12 dB pełnej skali; głośniej może tylko telefon.</p>
+      <label class="suwak" for="huk-glosnosc">Głośność huku: <span id="huk-glosnosc-opis">−26 dB</span>
+        <input type="range" id="huk-glosnosc" min="1" max="100" step="1" value="20"></label>
+      <button class="przycisk pelny" id="huk-probny" type="button">Próbny huk</button>
+      <p id="huk-stan" class="drobne" role="status"></p>
+      <div id="huk-dalej" hidden>
+        <label class="przelacznik"><input type="radio" name="huk-proba" id="huk-proba-dalej" value="dalej" checked> <span id="huk-dalej-tekst"></span></label>
+        <label class="przelacznik"><input type="radio" name="huk-proba" id="huk-proba-nowa" value="nowa"> Nowa próba</label>
+      </div>
+      <label class="pole-wyboru" id="huk-ile-pole">Długość nowej próby
+        <select id="huk-ile"><option value="10">10 serii z hukiem i 10 w ciszy</option><option value="20" selected>20 serii z hukiem i 20 w ciszy</option><option value="40">40 serii z hukiem i 40 w ciszy</option></select>
+        <span id="huk-czulosc" class="drobne"></span></label>
+      <p class="drobne">Kolejność serii losuje aplikacja (po 2 z hukiem i 2 w ciszy w każdych 4 seriach) i zapisuje ją w treningu. Przed każdą serią widać, czy będzie z hukiem.
+        Próbę można rozłożyć na kilka dni: następny trening ciągnie ją dalej. Z trybem koła i z egzaminem się nie łączy: zmieniające się koło i egzamin zmieniają sposób
+        strzelania niezależnie od huku, więc różnica między seriami z hukiem i w ciszy przestałaby mówić o samym huku.</p>
+    </div>
     <div id="przerwany" class="karta uwaga" hidden>
       <p id="przerwany-tekst"></p>
       <button class="przycisk glowny pelny" id="kontynuuj" type="button">Dokończ ten trening</button>
@@ -131,6 +154,7 @@
     <p id="ostrzezenie-klatek" class="ostrzezenie" role="alert" hidden></p>
     <p id="wskazowka" class="drobne">Zielona ramka: kartka widoczna, strzały są liczone.</p>
     <p id="kolo-stan" class="kolo-stan" role="status" hidden></p>
+    <p id="huk-seria" class="kolo-stan" role="status" hidden></p>
     <p id="egzamin-stan" class="egzamin-stan" role="timer" aria-live="off" hidden></p>
     <button class="przycisk pelny" id="egzamin" type="button">Seria egzaminu: 5 strzałów w 5 minut</button>
     <p id="strzaly-tytul" class="drobne" hidden></p>
@@ -1359,6 +1383,8 @@ const Licz = (() => {
       if (byly.has(r.nr)) b.push(`Seria ${r.nr} jest w pliku dwa razy.`);
       byly.add(r.nr);
       if ((r.kl_na_s_min ?? null) !== null && !(liczba(r.kl_na_s_min) && r.kl_na_s_min >= 0)) b.push(`Seria ${r.nr}: najmniej klatek na sekundę ma być liczbą od zera w górę.`);
+      if ((r.huk ?? null) !== null && typeof r.huk !== "boolean") b.push(`Seria ${r.nr}: pole „huk” ma mieć wartość tak albo nie.`);           // praca 13
+      else if (typeof r.huk === "boolean" && ["cisza", "huk"].includes(r.sposob) && r.huk !== (r.sposob === "huk")) b.push(`Seria ${r.nr}: pole „huk” nie zgadza się z wylosowanym sposobem serii (${r.sposob}).`);
       if ((r.pierwsza_dnia ?? null) !== null && typeof r.pierwsza_dnia !== "boolean") b.push(`Seria ${r.nr}: pole „pierwsza_dnia” ma mieć wartość tak albo nie.`);
       if ((r.egzamin ?? null) !== null && !dobryEgzamin(r.egzamin))
         b.push(`Seria ${r.nr}: opis egzaminu ma mieć limit czasu w sekundach (limit_s), czas serii (czas_s, liczba albo null) i to, czy skończył się czas (po_czasie).`);
@@ -1372,6 +1398,9 @@ const Licz = (() => {
         else if (!["x", "y"].every(k => liczba(q[k]) || q.kody < MIN_KODOW && (q[k] ?? null) === null)) b.push(`${gdzie}: położenie nie jest liczbą.`);
         if (!liczba(q.t)) b.push(`${gdzie}: brakuje czasu strzału.`);
         if ((q.celowanie_s ?? null) !== null && !liczba(q.celowanie_s)) b.push(`${gdzie}: czas celowania nie jest liczbą.`);
+        if ((q.huk ?? null) !== null && typeof q.huk !== "boolean") b.push(`${gdzie}: pole „huk” ma mieć wartość tak albo nie.`);
+        else if (q.huk === true && r.huk !== true) b.push(`${gdzie}: huk przy serii bez huku.`);
+        else if (q.huk === true && !(calkowita(q.kody, 0) && q.kody >= MIN_KODOW)) b.push(`${gdzie}: huk przy strzale bez kodów.`);
       });
     });
     return b;
@@ -1398,6 +1427,649 @@ const Licz = (() => {
   return { SCHEMAT, SERIA, MIN_KODOW, KLATKI_MIN, EGZAMIN_S, REMIS, TOL, liczba, oddany, liczySie, polozenieBlysku, strzalZBlysku, pelna, treningowa, kolo, koloN, na25mCm, zaliczone, srodek, rozrzut, kierunek, najdalszy, policzSerie, policzSesje, sprawdzSesje };
 })();
 if (typeof module !== "undefined") module.exports = Licz;
+
+/* ===== app/proby.js ===== */
+/* Który strzał ucieka (praca 10) i próby porównawcze dwóch sposobów (praca 11).
+   Bliźniak części 2 i 3 pliku tarcze_laser/liczenie.py: ta sama losowość, te same nazwy pól i te same zdania. Bez elementów strony. */
+"use strict";
+const Proby = (() => {
+  const L = typeof require !== "undefined" ? require("./licz.js") : Licz;
+  const { SERIA, REMIS, TOL, kierunek } = L;
+  const ZIARNO = 20261224, LOSOWAN = 4999;
+
+  // ---------------------------------------------------------------- pomocnicze
+
+  /* mulberry32: kolejne liczby z [0, 1). */
+  function losowe(ziarno) {
+    let a = ziarno >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ a >>> 15, a | 1);
+      t = (t ^ (t + Math.imul(t ^ t >>> 7, t | 61))) >>> 0;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const suma = t => { let s = 0; for (const v of t) s += v; return s; };
+  const srednia = t => suma(t) / t.length;
+  const zakres = n => Array.from({ length: n }, (_, i) => i);
+  const razy = (n, f) => { const w = new Array(n); for (let i = 0; i < n; i++) w[i] = f(i); return w; };
+
+  /* Losowe przestawienie elementów, każdego tylko w obrębie własnej grupy (numery grup rosną). */
+  function przestaw(los, grupy) {
+    const k = grupy.map(g => los() + g);
+    return zakres(grupy.length).sort((a, b) => k[a] - k[b] || a - b);
+  }
+
+  const p_ = (wieksze, ile) => (wieksze + 1) / (ile + 1);          // prawdziwy układ też jest jednym z możliwych
+
+  function pl(v, m = 1) {                                          // liczba po polsku, połówki od zera
+    const k = 10 ** m, w = Math.floor(Math.abs(v) * k + .5) / k;
+    return ((v < 0 && w ? "-" : "") + w.toFixed(m)).replace(".", ",");
+  }
+
+  // ---------------------------------------------------------------- praca 10: który strzał ucieka
+  // Jedno pytanie główne, ustalone z góry: czy ucieka pierwszy strzał serii. Pozostałe z poprawką Holma, we własnej puli ryzyka.
+
+  // Osobno, z własnym progiem 1%: czy strzały 2-5 same przesuwają się w trakcie serii (dryf ręki); przy rozpoznanym dryfie nie mówimy o pierwszym strzale,
+  // a o inny strzał pytamy na resztach po odjęciu dryfu (sam dryf nie robi już skrajnego drugiego ani piątego strzału).
+  // Razem najwyżej 2% + 1% + 1% = 4% historii bez przyczyny coś wskaże.
+  const PROG_GLOWNY = .02, PROG_POBOCZNE = .01, PROG_DRYF = .01, MIN_SERII = 10, MIN_DNI = 4, SZUKANA = 1.5, KONTRAST = [-1.5, -.5, .5, 1.5];
+
+  const porzadek = (a, b) => { const k = s => [s.id.slice(0, 10), s.utworzono, s.id], x = k(a), y = k(b);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+
+  function raz(sesje) {                                            // ta sama sesja podana dwa razy liczyłaby się podwójnie
+    const byly = new Set();
+    for (const q of sesje) { if (byly.has(q.id)) throw new Error(`Sesja ${q.id} jest na liście dwa razy.`); byly.add(q.id); }
+  }
+
+  /* Pełne serie z sesji (bez próbnych): p (serie x 5 x [x, y], mm w skali ostatniej sesji), czas, dzien, w_dniu (od 0). */
+  function daneProb(sesje) {
+    raz(sesje);
+    const s = sesje.filter(q => !q.probna).sort(porzadek), dni = [], ile = {}, w = { p: [], czas: [], dzien: [], w_dniu: [] };
+    if (new Set(s.map(q => q.bron)).size > 1) throw new Error("Podaj sesje jednej broni.");
+    const odl = s.length ? s[s.length - 1].odleglosc_m : null;
+    for (const q of s) {
+      const d = q.id.slice(0, 10);
+      for (const r of q.serie) {
+        if (!(d in ile)) { ile[d] = -1; dni.push(d); }
+        const nr = ++ile[d];                                       // niepełna seria też zajmuje miejsce: następna nie jest już "na zimno"
+        if (!L.pelna(r)) continue;
+        const o = r.strzaly.filter(L.oddany);
+        w.p.push(o.map(x => [x.x * odl / q.odleglosc_m, x.y * odl / q.odleglosc_m]));
+        w.czas.push(o.map(x => L.liczba(x.celowanie_s) ? x.celowanie_s : NaN));
+        w.dzien.push(dni.indexOf(d));
+        w.w_dniu.push(nr);
+      }
+    }
+    return { ...w, odleglosc_m: odl };
+  }
+
+  /* Położenia względem środka serii, w jednostkach jej wielkości (u), i udział każdego strzału w sumie kwadratów (s). */
+  function udzialy(p) {
+    const u = [], s = [], ss = [];
+    for (const q of p) {
+      const [x, y] = L.srodek(q), r = q.map(v => [v[0] - x, v[1] - y]), k = suma(r.map(v => v[0] * v[0] + v[1] * v[1])), d = Math.sqrt(k > 0 ? k : 1);
+      u.push(r.map(v => [v[0] / d, v[1] / d]));
+      s.push(u[u.length - 1].map(v => k > 0 ? v[0] * v[0] + v[1] * v[1] : 1 / q.length));
+      ss.push(k);
+    }
+    return { u, s, ss };
+  }
+
+  function forma(c) {                                              // v' C^-1 v, ze śladowym dodatkiem dla serii na jednej prostej
+    const a = c[0] + 1e-9, b = c[1], d = c[2] + 1e-9;
+    return (x, y) => Math.max((d * x * x - 2 * b * x * y + a * y * y) / (a * d - b * b), 0);
+  }
+
+  const macierz = v => [suma(v.map(q => q[0] * q[0])), suma(v.map(q => q[0] * q[1])), suma(v.map(q => q[1] * q[1]))];
+
+  /* Jak mocno wybrane strzały (po jednym z serii) odróżniają się od losowych: większe z dwojga, leci dalej (z) albo stale w jedną stronę. */
+  function sila({ u, s }) {
+    const n = s.length, k = s[0].length;
+    const sd = Math.sqrt(suma(s.map(r => suma(r.map(v => (v - 1 / k) * (v - 1 / k))))) / k) / n;
+    const q = forma(macierz(u.flat()).map(v => v / k));
+    return wyb => {
+      let a = 0, x = 0, y = 0;
+      for (let i = 0; i < n; i++) { const j = wyb(i); a += s[i][j]; x += u[i][j][0]; y += u[i][j][1]; }
+      return Math.max(sd > 0 ? (a / n - 1 / k) / sd : 0, Math.sqrt(q(x, y)) - .75);
+    };
+  }
+
+  function opisStrzalu(p, nr) {                                    // strzał numer nr (od 0) na tle pozostałych, w mm
+    const v = p.map(q => { const [x, y] = L.srodek(q); return q.map(w => [(w[0] - x) * SERIA / (SERIA - 1), (w[1] - y) * SERIA / (SERIA - 1)]); });
+    const d = v.map(q => q.map(w => Math.sqrt(w[0] * w[0] + w[1] * w[1])));
+    const x = srednia(v.map(q => q[nr][0])), y = srednia(v.map(q => q[nr][1]));
+    return { strzal: nr + 1, srednio_mm: srednia(d.map(q => q[nr])), inne_mm: srednia(d.flatMap(q => q.filter((_, j) => j !== nr))),
+      przesuniecie_mm: Math.sqrt(x * x + y * y), kierunek: kierunek(x, y), najdalszy_w: d.filter(q => pierwszyNajwiekszy(q) === nr).length };
+  }
+
+  const pierwszyNajwiekszy = t => { const m = Math.max(...t); return t.findIndex(v => v >= m - REMIS); };
+
+  function pytPierwszy(p, ile, ziarno) {
+    const f = sila(udzialy(p)), m = zakres(SERIA).map(k => f(() => k)), los = losowe(ziarno), n = p.length;
+    let w = 0;
+    for (let r = 0; r < ile; r++) { const q = razy(n, () => Math.floor(los() * SERIA)); w += f(i => q[i]) >= m[0] - REMIS; }
+    // gdy ucieka inny strzał, pierwszy też wypada trochę z boku; wskazujemy go tylko wtedy, gdy odróżnia się najmocniej
+    return { pytanie: "pierwszy", p: p_(w, ile), najmocniej: m[0] >= Math.max(...m) - REMIS, ...opisStrzalu(p, 0) };
+  }
+
+  /* Wspólny dryf ręki: średnie przesunięcie na strzał [mm], prosta dopasowana do strzałów 2-5 wszystkich serii naraz. */
+  function nachylenie(p) {
+    const K = suma(KONTRAST.map(c => c * c));
+    return [0, 1].map(a => suma(p.map(q => { const r = q.slice(1), s = srednia(r.map(e => e[a])); return suma(r.map((e, j) => (e[a] - s) * KONTRAST[j])); })) / p.length / K);
+  }
+
+  /* Położenia po odjęciu wspólnego dryfu: trend liniowy po numerze strzału w serii (od pierwszego do piątego, to samo nachylenie). */
+  function bezDryfu(p) {
+    const [x, y] = nachylenie(p);
+    return p.map(q => q.map((e, j) => [e[0] - (j - (SERIA - 1) / 2) * x, e[1] - (j - (SERIA - 1) / 2) * y]));
+  }
+
+  /* Czy strzały 2-5 przesuwają się w trakcie serii stale w jedną stronę. Bez dryfu odwrotna kolejność jest tak samo możliwa: odbijamy całe serie. */
+  function pytDryf(p, ile, ziarno) {
+    const { u } = udzialy(p.map(q => q.slice(1))), n = p.length, los = losowe(ziarno);
+    const v = u.map(q => [suma(q.map((e, j) => e[0] * KONTRAST[j])), suma(q.map((e, j) => e[1] * KONTRAST[j]))]), f = forma(macierz(v));
+    const X = suma(v.map(q => q[0])), Y = suma(v.map(q => q[1])), w = f(X, Y);
+    let ilew = 0;
+    for (let r = 0; r < ile; r++) { let x = 0, y = 0; for (let i = 0; i < n; i++) { const z = los() < .5 ? -1 : 1; x += z * v[i][0]; y += z * v[i][1]; } ilew += f(x, y) >= w - REMIS; }
+    const m = nachylenie(p);
+    return { pytanie: "dryf", p: p_(ilew, ile), kierunek: kierunek(X, Y), mm_na_strzal: Math.sqrt(m[0] * m[0] + m[1] * m[1]) };
+  }
+
+  /* Strzały 2-5 porównane tylko między sobą, żeby uciekający pierwszy strzał nie udawał przyczyny gdzie indziej. */
+  function pytInny(p, ile, ziarno) {
+    const k = SERIA - 1, n = p.length, f = sila(udzialy(p.map(q => q.slice(1)))), m = zakres(k).map(j => f(() => j)), naj = pierwszyNajwiekszy(m);
+    const los = losowe(ziarno), grupy = razy(n * k, i => Math.floor(i / k));
+    let w = 0;
+    for (let r = 0; r < ile; r++) {
+      const o = przestaw(los, grupy);
+      let t = -Infinity;
+      for (let j = 0; j < k; j++) t = Math.max(t, f(i => o[i * k + j] - i * k));
+      w += t >= m[naj] - REMIS;
+    }
+    return { pytanie: "inny_strzal", p: p_(w, ile), ...opisStrzalu(p, naj + 1) };
+  }
+
+  function pytCzas(p, czas, ile, ziarno, bezPierwszego) {
+    const ok = zakres(p.length).filter(i => czas[i].every(t => Number.isFinite(t) && t > 0));
+    if (ok.length < MIN_SERII) return null;
+    const a = bezPierwszego ? 1 : 0;                               // znany już uciekający pierwszy strzał nie może podszywać się pod czas
+    const { s, ss } = udzialy(ok.map(i => p[i].slice(a))), n = ok.length, k = SERIA - a;
+    const r = ok.flatMap(i => { const t = czas[i].slice(a).map(Math.log), m = srednia(t); return t.map(v => v - m); });
+    const g = s.flat(), los = losowe(ziarno), grupy = razy(n * k, i => Math.floor(i / k)), w = suma(r.map((v, i) => v * g[i]));
+    let ilew = 0;
+    for (let q = 0; q < ile; q++) { const o = przestaw(los, grupy); let t = 0; for (let i = 0; i < r.length; i++) t += g[o[i]] * r[i]; ilew += Math.abs(t) >= Math.abs(w) - REMIS; }
+    const d = g.map((v, i) => Math.sqrt(v * ss[Math.floor(i / k)]) * k / (k - 1)), sr = f => { const t = d.filter((_, i) => f(r[i])); return t.length ? srednia(t) : 0; };
+    return { pytanie: "czas", p: p_(ilew, ile), dluzej: w > 0, dlugie_mm: sr(v => v > 0), krotkie_mm: sr(v => v < 0), serie: n };
+  }
+
+  const logSs = p => udzialy(p).ss.map(v => Math.log(Math.max(v, 1e-6)));
+  const dniZ = dzien => [...new Set(dzien)].map(d => zakres(dzien.length).filter(i => dzien[i] === d));
+
+  function pytPierwszaSeria(p, dzien, wDniu, ile, ziarno) {
+    const y = logSs(p), dni = dniZ(dzien).filter(i => i.length > 1 && wDniu[i[0]] === 0).map(i => { const m = srednia(i.map(j => y[j])); return i.map(j => y[j] - m); });
+    if (dni.length < MIN_DNI) return null;
+    const los = losowe(ziarno), w = suma(dni.map(v => v[0]));
+    let k = 0;
+    for (let r = 0; r < ile; r++) { let t = 0; for (const v of dni) t += v[Math.floor(los() * v.length)]; k += t >= w - REMIS; }
+    const o = suma(dni.map(v => v[0] * v.length / (v.length - 1))) / dni.length;             // pierwsza minus średnia pozostałych
+    return { pytanie: "pierwsza_seria", p: p_(k, ile), szerzej_pct: 100 * (Math.exp(o / 2) - 1), dni: dni.length };
+  }
+
+  function pytZmeczenie(p, dzien, wDniu, ile, ziarno) {
+    const y0 = logSs(p), dni = dniZ(dzien).filter(i => i.length > 2), wsz = dni.flat();
+    if (wsz.length < MIN_SERII) return null;
+    const x = dni.flatMap(i => { const m = srednia(i.map(j => wDniu[j])); return i.map(j => wDniu[j] - m); }), g = dni.flatMap((i, nr) => i.map(() => nr));
+    const y = wsz.map(j => y0[j]), w = suma(x.map((v, i) => v * y[i])), los = losowe(ziarno);
+    let k = 0;
+    for (let r = 0; r < ile; r++) { const o = przestaw(los, g); let t = 0; for (let i = 0; i < x.length; i++) t += y[o[i]] * x[i]; k += t >= w - REMIS; }
+    const dlugosc = srednia(dni.map(i => wDniu[i[i.length - 1]] - wDniu[i[0]]));             // średnio od pierwszej do ostatniej serii dnia
+    return { pytanie: "zmeczenie", p: p_(k, ile), szerzej_pct: 100 * (Math.exp(w / suma(x.map(v => v * v)) * dlugosc / 2) - 1) };
+  }
+
+  /* Czy dalekie strzały lecą zwykle w tę samą stronę. Bez przyczyny strona przeciwna jest tak samo częsta, więc losowo odbijamy całe serie. */
+  function pytKierunek(p, ile, ziarno) {
+    const { u, s } = udzialy(p), los = losowe(ziarno), n = p.length, naj = s.map(pierwszyNajwiekszy);
+    const v = u.map((q, i) => [suma(q.map((e, j) => e[0] * s[i][j])), suma(q.map((e, j) => e[1] * s[i][j]))]), f = forma(macierz(v));
+    const X = suma(v.map(q => q[0])), Y = suma(v.map(q => q[1])), w = f(X, Y), k = kierunek(X, Y);
+    let ilew = 0;
+    for (let r = 0; r < ile; r++) { let x = 0, y = 0; for (let i = 0; i < n; i++) { const z = los() < .5 ? -1 : 1; x += z * v[i][0]; y += z * v[i][1]; } ilew += f(x, y) >= w - REMIS; }
+    return { pytanie: "kierunek", p: p_(ilew, ile), kierunek: k, w_te_strone: u.filter((q, i) => kierunek(...q[naj[i]]) === k).length };
+  }
+
+  /* Ile pełnych serii trzeba, żeby w ok. 80% przypadków zobaczyć pierwszy strzał rozrzucony tyle razy szerzej. */
+  function ileSerii(razyWiecej, sd = .163) {
+    const r = razyWiecej * razyWiecej, efekt = (.64 * r + .16) / (.8 * r + 3.2) - .2;
+    return Math.ceil((4.2 * sd / efekt) ** 2);                     // 4,2 dobrane na sztucznym strzelcu do czułości 80%
+  }
+
+  /* sesje: lista sesji laser-1.1 jednej broni. */
+  function ktoryUcieka(sesje, { szukana = SZUKANA, losowan = LOSOWAN, ziarno = ZIARNO } = {}) {
+    const d = daneProb(sesje), p = d.p, n = p.length;
+    if (n < MIN_SERII)
+      return { serie: n, glowne: null, dryf: null, poboczne: [], potrzeba_serii: ileSerii(szukana), wskazane: [],
+        zdanie: `Za mało danych: pełnych serii jest ${n}, a pytać można od ${MIN_SERII}. Żeby zobaczyć pierwszy strzał rozrzucony ${pl(szukana)} raza szerzej, potrzeba co najmniej ${ileSerii(szukana)} serii.` };
+    const gl = pytPierwszy(p, losowan, ziarno + 1), dryf = pytDryf(p, losowan, ziarno + 7);
+    dryf.wskazuje = dryf.p <= PROG_DRYF;
+    gl.wskazuje = gl.p <= PROG_GLOWNY && gl.najmocniej && !dryf.wskazuje;
+    // przy dryfie o inny strzał pytamy na resztach po odjęciu dryfu; „sam dryf” zostaje, gdy wtedy żaden strzał nie przejdzie progu
+    const pob = [pytInny(dryf.wskazuje ? bezDryfu(p) : p, losowan, ziarno + 2), pytCzas(p, d.czas, losowan, ziarno + 3, gl.wskazuje), pytPierwszaSeria(p, d.dzien, d.w_dniu, losowan, ziarno + 4),
+      pytZmeczenie(p, d.dzien, d.w_dniu, losowan, ziarno + 5), pytKierunek(p, losowan, ziarno + 6)].filter(Boolean);
+    let dalej = true;
+    [...pob].sort((a, b) => a.p - b.p).forEach((q, i) => {         // Holm: od najmniejszego p, do pierwszego, które nie przejdzie
+      q.prog = PROG_POBOCZNE / (pob.length - i);
+      q.wskazuje = dalej = dalej && q.p <= q.prog;
+    });
+    const s = udzialy(p).s.flat(), potrzeba = ileSerii(szukana, Math.sqrt(srednia(s.map(v => (v - 1 / SERIA) * (v - 1 / SERIA)))));
+    const w = { serie: n, glowne: gl, dryf, poboczne: pob, potrzeba_serii: potrzeba, wskazane: [gl, dryf, ...pob].filter(q => q.wskazuje).map(q => q.pytanie) };
+    return { ...w, zdanie: zdanieUcieczki(w, szukana) };
+  }
+
+  function zdaniePierwszego(q, n) {
+    const oIle = q.srednio_mm - q.inne_mm, ile = q.przesuniecie_mm > oIle ? `średnio ${pl(q.przesuniecie_mm)} mm od pozostałych, w stronę: ${q.kierunek}`
+      : `średnio ${pl(oIle)} mm dalej od pozostałych niż inne strzały`;
+    return `Pierwszy strzał ląduje inaczej niż reszta: ${ile} (${n} serii). Może to być sam pierwszy strzał albo powolna zmiana pozycji w serii.`;
+  }
+
+  function zdanieStrzalu(q, n) {
+    const nazwa = ["pierwszy", "drugi", "trzeci", "czwarty", "piąty"][q.strzal - 1], oIle = q.srednio_mm - q.inne_mm;
+    const ile = q.przesuniecie_mm > oIle ? `ląduje średnio ${pl(q.przesuniecie_mm)} mm od pozostałych, w stronę: ${q.kierunek}`
+      : `ląduje średnio ${pl(oIle)} mm dalej od pozostałych niż inne strzały`;
+    return `Ucieka ${nazwa} strzał serii: ${ile}. Sprawdzone na ${n} seriach, w ${q.najdalszy_w} był najdalszy.`;
+  }
+
+  function zdanieUcieczki(w, szukana) {
+    const n = w.serie;
+    if (!w.wskazane.length) {
+      const z = `Nie widać przyczyny uciekających strzałów (pełnych serii: ${n}). `;
+      return z + (n >= w.potrzeba_serii ? `Pierwszy strzał rozrzucony ${pl(szukana)} raza szerzej byłoby już raczej widać.`
+        : `Żeby zobaczyć pierwszy strzał rozrzucony ${pl(szukana)} raza szerzej, potrzeba co najmniej ${w.potrzeba_serii} serii.`);
+    }
+    return [w.glowne, w.dryf, ...[...w.poboczne].sort((a, b) => a.p - b.p)].filter(q => q.wskazuje).slice(0, 2).map(q => {
+      if (q.pytanie === "pierwszy") return zdaniePierwszego(q, n);
+      if (q.pytanie === "dryf") return `W trakcie serii strzały przesuwają się w stronę: ${q.kierunek}. Wygląda to na zmianę pozycji albo chwytu, a nie na kłopot z samym pierwszym strzałem.`;
+      if (q.pytanie === "inny_strzal") return zdanieStrzalu(q, n);
+      if (q.pytanie === "czas") {
+        const [a, b] = q.dluzej ? ["dłuższym", "krótszym"] : ["krótszym", "dłuższym"], [x, y] = q.dluzej ? [q.dlugie_mm, q.krotkie_mm] : [q.krotkie_mm, q.dlugie_mm];
+        return `Uciekają strzały po ${a} celowaniu: średnio ${pl(x)} mm od pozostałych, a po ${b} ${pl(y)} mm (serie: ${q.serie}).`;
+      }
+      if (q.pytanie === "pierwsza_seria") return `Pierwsza seria dnia jest rozrzucona o ${pl(q.szerzej_pct, 0)}% szerzej niż następne (dni: ${q.dni}).`;
+      if (q.pytanie === "zmeczenie") return `Rozrzut rośnie w ciągu dnia: ostatnia seria jest o ${pl(q.szerzej_pct, 0)}% szersza od pierwszej (serie: ${n}).`;
+      return `Najdalszy strzał serii ucieka w stronę: ${q.kierunek} częściej, niż wynikałoby z przypadku (${q.w_te_strone} z ${n} serii).`;
+    }).join(" ");
+  }
+
+  // ---------------------------------------------------------------- praca 11: próby porównawcze
+
+  const PROGI = { 1: [.05], 2: [.02, .03], 3: [.01, .015, .025] };        // ryzyko fałszywego wniosku podzielone na sprawdzenia, razem 5%
+  const Z_PROGU = { .05: 1.95996, .03: 2.17009, .025: 2.24140 }, BLOK = 4, SZUKANA_PCT = 20;
+
+  /* Losowa kolejność całych serii: w każdym bloku po tyle samo serii każdego sposobu. */
+  function losujKolejnosc(sposoby, naSposob, ziarno, blok = BLOK) {
+    if (blok < 2 || blok % 2 || naSposob < 1 || naSposob % (blok / 2)) throw new Error(`Liczba serii na sposób musi dzielić się przez ${Math.floor(blok / 2)}.`);
+    return przestaw(losowe(ziarno), razy(2 * naSposob, i => Math.floor(i / blok))).map(i => sposoby[i % blok >= blok / 2 ? 1 : 0]);
+  }
+
+  /* Kiedy sprawdzać (serie na sposób): trzy razy, a przy małej próbie dwa. Zawsze po pełnych blokach. */
+  function momentyProby(naSposob) {
+    const m = (naSposob >= 12 ? [.3, .6] : [.6]).map(c => Math.max(2, 2 * Math.floor(naSposob * c / 2 + .5)));
+    return [...new Set([...m, naSposob])].sort((a, b) => a - b);
+  }
+
+  /* Gotowe pole „proba” do sesji. Kolejność zapisujemy w danych; ziarno (np. z zegara) nie jest potem potrzebne.
+     „od”: null, czyli program sam liczy, ile serii próby było we wcześniejszych sesjach; to samo pole kopiuje się do następnych sesji. */
+  const nowaProba = (sposoby, naSposob, ziarno) => ({ sposoby: [...sposoby], kolejnosc: losujKolejnosc(sposoby, naSposob, ziarno), momenty: momentyProby(naSposob), blok: BLOK, od: null });
+
+  /* Serie jednej próby, także z kilku dni: y (logarytm wariancji serii), b (1: drugi sposób), blok, nr (miejsce w kolejności, od 0). */
+  function daneProby(sesje) {
+    raz(sesje);
+    const s = sesje.filter(q => q.proba && !q.probna).sort(porzadek);              // sesje próbne się nie liczą
+    if (!s.length) throw new Error(sesje.some(q => q.proba) ? "Sesje próbne nie liczą się do porównania sposobów." : "Te sesje nie mają próby porównawczej.");
+    const pr = s[0].proba, w = { proba: pr, y: [], b: [], blok: [], nr: [], uwagi: [] };
+    if (s.some(q => ["sposoby", "kolejnosc", "momenty"].some(k => JSON.stringify(q.proba[k]) !== JSON.stringify(pr[k])))) throw new Error("Te sesje należą do różnych prób.");
+    if (new Set(s.map(q => q.bron)).size > 1 || new Set(s.map(q => q.odleglosc_m)).size > 1) throw new Error("Próba musi być strzelana jedną bronią z jednej odległości.");
+    let i = 0;
+    for (const q of s) {
+      const od = q.proba.od ?? null;
+      if (od !== null && od < i)                                   // wpisane od: musi zaczynać za seriami wcześniejszych sesji
+        throw new Error(`Sesje próby nakładają się: ${q.id} zaczyna od miejsca ${od + 1} w kolejności, a wcześniejsze sesje doszły już do ${i}.`);
+      i = od === null ? i : od;
+      for (const r of q.serie) {
+        if ((r.sposob ?? null) === null) continue;
+        const p = r.strzaly.filter(L.liczySie).map(x => [x.x, x.y]), gdzie = `${q.id}, seria ${r.nr}`;
+        if (i >= pr.kolejnosc.length) w.uwagi.push(`${gdzie}: ponad plan próby, nie liczy się.`);
+        else if (r.sposob !== pr.kolejnosc[i]) w.uwagi.push(`${gdzie}: strzelana innym sposobem niż wylosowany, nie liczy się.`);
+        else if (p.length < 3) w.uwagi.push(`${gdzie}: za mało strzałów z pewnym położeniem, nie liczy się.`);
+        else {
+          w.y.push(2 * Math.log(Math.max(L.rozrzut([p]), 1e-3)));
+          w.b.push(r.sposob === pr.sposoby[1] ? 1 : 0);
+          w.blok.push(Math.floor(i / (pr.blok || BLOK)));
+          w.nr.push(i);
+        }
+        i++;
+      }
+    }
+    return { ...w, rozpoczete: i };
+  }
+
+  /* Różnica logarytmów wariancji (drugi minus pierwszy) -> o ile % mniejszy rozrzut ma lepszy sposób; dodatnie: lepszy pierwszy. */
+  const pct = t => t >= 0 ? 100 * (1 - Math.exp(-t / 2)) : -100 * (1 - Math.exp(t / 2));
+
+  /* Test permutacyjny na całych seriach, przestawianych tylko w swoim bloku, i przedział z odwrócenia tego samego testu. */
+  function testSposobow(y, b, blok, prog, losowan = LOSOWAN, ziarno = ZIARNO) {
+    const n = y.length, nb = suma(b);
+    if (!(nb > 0 && nb < n)) return { roznica: 0, dol: -Infinity, gora: Infinity, p: 1 };
+    const w = b.map(v => v ? 1 / nb : -1 / (n - nb)), los = losowe(ziarno), t0 = suma(w.map((v, i) => v * y[i])), gr = [];
+    let k = 0;                                                     // przestawienia, które nie zmieniły przydziału
+    for (let r = 0; r < losowan; r++) {
+      const o = przestaw(los, blok);
+      let t = 0, c = 0;
+      for (let i = 0; i < n; i++) { t += w[o[i]] * y[i]; c += w[o[i]] * b[i]; }
+      if (c > 1 - REMIS) k++; else gr.push((t0 - t) / (1 - c));    // od jakiej prawdziwej różnicy przestaje być skrajniejsze niż dane
+    }
+    gr.sort((p, q) => p - q);
+    const m = Math.floor(prog / 2 * (losowan + 1) + REMIS) - k, jest = m >= 1 && m <= gr.length;
+    const p = Math.min(1, 2 * Math.min(p_(gr.filter(v => v <= REMIS).length + k, losowan), p_(gr.filter(v => v >= -REMIS).length + k, losowan)));
+    return { roznica: t0, dol: jest ? gr[m - 1] : -Infinity, gora: jest ? gr[gr.length - m] : Infinity, p };
+  }
+
+  /* Ile serii na sposób trzeba, żeby w ok. 80% prób wykryć taką różnicę. */
+  function ileSeriiProby(ilePct, wariancja = 0, prog = .025) {
+    const z = Z_PROGU[prog] + .8416, t = -2 * Math.log(1 - ilePct / 100);
+    return 2 * Math.ceil(Math.max(wariancja, .2838) * z * z / (t * t));
+  }
+
+  function wahania(y, b, blok) {                                   // wariancja y między seriami tego samego sposobu w tym samym bloku
+    const g = {};
+    y.forEach((v, i) => (g[`${blok[i]}/${b[i]}`] ??= []).push(v));
+    let s = 0, st = 0;
+    for (const v of Object.values(g)) { const m = srednia(v); s += suma(v.map(q => (q - m) * (q - m))); st += v.length - 1; }
+    return st ? s / st : 0;
+  }
+
+  /* Wniosek zapada tylko w momentach ustalonych przed próbą; między nimi odpowiedź się nie zmienia. */
+  function porownajSposoby(sesje, { szukana_pct = SZUKANA_PCT, losowan = LOSOWAN, ziarno = ZIARNO } = {}) {
+    const d = daneProby(sesje), { proba: pr, y, b, blok } = d, [A, B] = pr.sposoby, mom = pr.momenty, progi = PROGI[mom.length], na = d.rozpoczete / 2;
+    let t = null, moment = null;
+    for (let j = 0; j < mom.length && mom[j] <= na; j++) {
+      const f = v => v.filter((_, i) => d.nr[i] < 2 * mom[j]);
+      t = testSposobow(f(y), f(b), f(blok), progi[j], losowan, ziarno + 10 + j);
+      moment = j;
+      if (t.dol > 0 || t.gora < 0) break;                          // wniosek zapadł: dalsze serie go nie odwołują
+    }
+    const w = { sposoby: [A, B], serie: [b.filter(v => !v).length, suma(b)], moment: t ? mom[moment] : null, nastepny: mom.find(m => m > na) ?? null,
+      p: null, prog: null, roznica_pct: null, przedzial_pct: null, najwyzej_pct: null, potrzeba_serii: ileSeriiProby(szukana_pct, wahania(y, b, blok), progi[progi.length - 1]), uwagi: d.uwagi };
+    const jeszcze = () => `Jeszcze nie wiadomo. Żeby zobaczyć różnicę ${pl(szukana_pct, 0)}%, potrzeba co najmniej ${w.potrzeba_serii} serii na sposób, a jest ${Math.min(...w.serie)}. Następne sprawdzenie po ${w.nastepny}.`;
+    if (!t) return { ...w, werdykt: "nie wiadomo", zdanie: jeszcze() };
+    const gr = [pct(t.dol), pct(t.gora)], x = Math.max(...gr.map(Math.abs)), po = `Sprawdzone po ${mom[moment]} seriach na sposób.`;
+    Object.assign(w, { p: t.p, prog: progi[moment], roznica_pct: pct(t.roznica), przedzial_pct: gr, najwyzej_pct: x });
+    if (gr[0] > 0 || gr[1] < 0) {
+      const [kto, a, z] = gr[0] > 0 ? [A, gr[0], gr[1]] : [B, -gr[1], -gr[0]];
+      return { ...w, nastepny: null, werdykt: kto, zdanie: `${kto} lepszy: rozrzut mniejszy o ${pl(Math.abs(w.roznica_pct), 0)}% (między ${pl(a, 0)}% a ${pl(z, 0)}%). ${po}` };
+    }
+    const najwyzej = `Różnicy większej niż ${Math.ceil(x - TOL)}% raczej nie ma. `;
+    if (x <= szukana_pct) return { ...w, werdykt: "bez różnicy", zdanie: najwyzej + po };
+    if (w.nastepny === null) return { ...w, werdykt: "nie wiadomo", zdanie: `Próba skończona i nadal nie wiadomo. ${x < 99 ? najwyzej : ""}Do zobaczenia ${pl(szukana_pct, 0)}% potrzeba nowej próby, co najmniej ${w.potrzeba_serii} serii na sposób.` };
+    return { ...w, werdykt: "nie wiadomo", zdanie: jeszcze() };
+  }
+
+  return { ZIARNO, LOSOWAN, losowe, przestaw, daneProb, ktoryUcieka, ileSerii, losujKolejnosc, momentyProby, nowaProba, daneProby, testSposobow, ileSeriiProby, porownajSposoby };
+})();
+if (typeof module !== "undefined") module.exports = Proby;
+
+/* ===== app/huk.js ===== */
+/* Huk w słuchawkach (praca 13): czy samo czekanie na huk psuje strzał. Bliźniak części liczącej: tarcze_laser/huk.py (te same nazwy pól i zdania).
+   Losowanie (ustalone przed budową, opis w README.md): całe serie losowo „z hukiem” albo „w ciszy”, w blokach po 4, porównane testem z pracy 11
+   (Proby.porownajSposoby). Huk pada po błysku, więc położenia tego strzału już nie zmienia; liczy się tylko oczekiwanie, które dotyczy całej serii.
+   Wylosowana kolejność leży w danych (pole sesji „proba”), nie jest odtwarzana z ziarna.
+
+   Dane laser-1.1: proba = { sposoby: ["cisza", "huk"], kolejnosc, momenty, blok, od }; seria: sposob "cisza"/"huk" i "huk": true/false (plan);
+   strzał: "huk": true, gdy dźwięk naprawdę zagrał (nie gra przy strzale bez kodów ani skreślonym), false w pozostałych strzałach serii z hukiem.
+
+   Część bez Web Audio (losowanie, decyzja, próbki dźwięku, porównanie) działa w node. Odtwarzacz tylko w przeglądarce:
+     const o = new Huk.Odtwarzacz();  await o.odblokuj();   // w obsłudze dotknięcia (Safari daje dźwięk dopiero po dotknięciu)
+     o.ustawGlosnosc(0.2);  o.graj();                         // graj() tuż po wykryciu błysku */
+"use strict";
+const Huk = (() => {
+  const L = typeof Licz !== "undefined" ? Licz : require("./licz.js");
+  const P = typeof Proby !== "undefined" ? Proby : require("./proby.js");
+
+  const SPOSOBY = ["cisza", "huk"];
+  const SZUKANA_PCT = 20;            // pytanie główne: czy huk poszerza rozrzut serii; liczba serii podawana dla 20% szerszego rozrzutu
+  const MIN_POBOCZNE = 4;            // pytanie poboczne tylko przy co najmniej tylu seriach z danymi po każdej stronie
+  const PROG_POBOCZNE = .05;         // pytania poboczne (szarpnięcia, ruch w błysku): razem 5%, Holm, sprawdzane raz, po końcu próby
+
+  // ---------------------------------------------------------------- dźwięk: ograniczenie głośności
+  const SZCZYT = 0.25;               // największa wartość próbki, jaka może wyjść z aplikacji: -12 dB pełnej skali; nic nie wzmacnia ponad to
+  const GLOSNOSC_START = 0.2;        // suwak na starcie: szczyt 0,05 (-26 dB pełnej skali)
+  const HZ = 48000, TRWA_S = 0.35, NARASTA_S = 0.0015, TRZASK_S = 0.012, GRZMOT_S = 0.09, GRZMOT = 0.35, WYGASZA_S = 0.02;
+  const ZIARNO_SZUMU = 13;           // szum zawsze ten sam: każdy huk brzmi tak samo, a wynik da się sprawdzić w node
+
+  const ogranicz = v => Math.min(Math.max(Number.isFinite(v) ? v : 0, 0), 1);
+
+  /* Próbki huku [-SZCZYT, SZCZYT]: szum z obwiednią (narastanie 1,5 ms, szybki trzask 12 ms i ciemniejszy grzmot 90 ms), wygaszony do zera na końcu. */
+  function probki(hz = HZ) {
+    const n = Math.round(TRWA_S * hz), w = new Float32Array(n), los = P.losowe(ZIARNO_SZUMU), a = Math.exp(-2 * Math.PI * 900 / hz);
+    let ciemny = 0, naj = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / hz, s = 2 * los() - 1;
+      ciemny = a * ciemny + (1 - a) * s;                            // filtr dolnoprzepustowy ok. 900 Hz: grzmot
+      const ob = Math.min(t / NARASTA_S, 1) * Math.min((TRWA_S - t) / WYGASZA_S, 1);
+      w[i] = ob * (s * Math.exp(-t / TRZASK_S) + GRZMOT * 4 * ciemny * Math.exp(-t / GRZMOT_S));
+      naj = Math.max(naj, Math.abs(w[i]));
+    }
+    for (let i = 0; i < n; i++) w[i] = w[i] * SZCZYT / naj;
+    return w;
+  }
+
+  /* Szczyt, jaki wyjdzie przy danym położeniu suwaka (0-1). Nigdy ponad SZCZYT. */
+  const szczyt = glosnosc => SZCZYT * ogranicz(glosnosc);
+
+  /* Odtwarzacz w przeglądarce. Bufor przygotowany raz, więc graj() tylko startuje gotowy dźwięk. */
+  class Odtwarzacz {
+    constructor({ kontekst = null } = {}) {
+      this.ctx = kontekst; this.bufor = null; this.wzmocnienie = null; this.glosnosc = GLOSNOSC_START; this.zrodlo = null; this.koniec = 0;
+    }
+
+    /* Ile ms jeszcze brzmi ostatni huk (0, gdy cisza): głos po serii czeka, żeby się nie nakładać. */
+    zostaloMs() { return this.ctx && this.koniec ? Math.max(0, (this.koniec - this.ctx.currentTime) * 1000) : 0; }
+
+    get gotowy() { return !!(this.ctx && this.ctx.state === "running" && this.bufor); }
+
+    /* Wołać w obsłudze dotknięcia („Włącz dźwięk”). Safari odblokowuje dźwięk tylko wtedy; krótka cisza na próbę. */
+    async odblokuj() {
+      const AC = typeof AudioContext !== "undefined" ? AudioContext : typeof webkitAudioContext !== "undefined" ? webkitAudioContext : null;   // eslint-disable-line no-undef
+      if (!this.ctx) {
+        if (!AC) throw new Error("Ta przeglądarka nie odtwarza dźwięku z aplikacji.");
+        this.ctx = new AC({ latencyHint: "interactive" });
+      }
+      if (this.ctx.state !== "running") await this.ctx.resume();
+      if (!this.bufor) {
+        const p = probki(this.ctx.sampleRate);
+        this.bufor = this.ctx.createBuffer(1, p.length, this.ctx.sampleRate);
+        this.bufor.getChannelData(0).set(p);
+        this.wzmocnienie = this.ctx.createGain();
+        this.wzmocnienie.connect(this.ctx.destination);
+        this.ustawGlosnosc(this.glosnosc);
+      }
+      const cisza = this.ctx.createBufferSource();
+      cisza.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      cisza.connect(this.ctx.destination);
+      cisza.start(0);
+      return this.gotowy;
+    }
+
+    /* Wznowienie wstrzymanego dźwięku (bez nowego kontekstu); true, gdy gra. Na iOS może się udać dopiero w obsłudze dotknięcia. */
+    async wznow() {
+      if (!this.ctx || !this.bufor) return false;
+      if (this.ctx.state !== "running") try { await this.ctx.resume(); } catch (e) { /* zostaje wstrzymany */ }
+      return this.gotowy;
+    }
+
+    /* Suwak 0-1; wartości spoza zakresu przycięte. Wzmocnienie nigdy nie przekracza 1, a bufor ma szczyt SZCZYT. */
+    ustawGlosnosc(v) {
+      this.glosnosc = ogranicz(v);
+      if (this.wzmocnienie) this.wzmocnienie.gain.value = this.glosnosc;
+      return this.glosnosc;
+    }
+
+    /* Huk od razu. Poprzedni, jeszcze brzmiący huk jest ucinany: dwa nałożone dałyby szczyt 2 x SZCZYT.
+       Zwraca { wywolanie: performance.now() [ms], start: czas kontekstu [s] } albo null, gdy dźwięk nie jest odblokowany. */
+    graj() {
+      if (!this.gotowy) { this.wznow(); return null; }           // wstrzymany (iOS po rozmowie, blokadzie ekranu): próba wznowienia, ten strzał bez huku
+      const wywolanie = typeof performance !== "undefined" ? performance.now() : Date.now(), z = this.ctx.createBufferSource();
+      if (this.zrodlo) try { this.zrodlo.stop(); } catch (e) { /* już skończony */ }
+      this.zrodlo = z;
+      z.buffer = this.bufor;
+      z.connect(this.wzmocnienie);
+      z.start(0);
+      this.koniec = this.ctx.currentTime + this.bufor.duration;
+      return { wywolanie, start: this.ctx.currentTime };
+    }
+  }
+
+  // ---------------------------------------------------------------- losowanie i decyzja
+
+  const jestProbaHuku = p => !!p && Array.isArray(p.sposoby) && p.sposoby.length === 2 && p.sposoby[0] === SPOSOBY[0] && p.sposoby[1] === SPOSOBY[1];
+
+  /* Pole „proba” nowej próby z hukiem: na_sposob serii z hukiem i tyle samo w ciszy, w blokach po 4. Ziarno (np. z zegara) potem niepotrzebne. */
+  const nowaProbaHuku = (naSposob, ziarno) => P.nowaProba(SPOSOBY, naSposob, ziarno);
+
+  /* Plan serii nr (od 1) w sesji z tą próbą: miejsce w kolejności (od pola „od”, domyślnie 0), sposób i czy ma huk. Poza planem: brak huku. */
+  function planSerii(proba, nr) {
+    if (!jestProbaHuku(proba)) return { miejsce: null, sposob: null, huk: false };
+    const m = (proba.od ?? 0) + nr - 1, s = m >= 0 && m < proba.kolejnosc.length ? proba.kolejnosc[m] : null;
+    return { miejsce: m, sposob: s, huk: s === "huk" };
+  }
+
+  /* Czy przy tym strzale grać: seria z hukiem i strzał liczony (są kody, nie skreślony). */
+  const czyGra = (seria, strzal) => !!seria && seria.huk === true && !!strzal && L.liczySie(strzal);
+
+  /* Wołać przy każdym nowym strzale serii z planem huku: gra (graj()) albo nie i wpisuje strzal.huk. Zwraca, czy zagrał.
+     graj() zwracające null albo false (dźwięk nie odblokowany, brak Web Audio) znaczy, że huku nie było: strzal.huk = false. */
+  function przyStrzale(seria, strzal, graj) {
+    if (!seria || typeof seria.huk !== "boolean") return false;
+    let tak = czyGra(seria, strzal);
+    if (tak && graj) { const w = graj(); tak = w !== null && w !== false; }
+    strzal.huk = tak;
+    return tak;
+  }
+
+  /* Miejsce w kolejności, od którego zaczyna następna sesja tej próby (pole „od”): ile serii próby zajęły zapisane sesje
+     (te same zasady co Proby.daneProby: każda seria ze sposobem zajmuje miejsce, „od” sesji przesuwa licznik). */
+  function nastepneOd(sesje, proba) {
+    const ta = q => q.proba && ["sposoby", "kolejnosc", "momenty"].every(k => JSON.stringify(q.proba[k]) === JSON.stringify(proba[k]));
+    let i = 0;
+    for (const q of sesje.filter(ta).sort(porzadek)) {
+      i = (q.proba.od ?? null) === null ? i : q.proba.od;
+      i += q.serie.filter(r => (r.sposob ?? null) !== null).length;
+    }
+    return i;
+  }
+
+  /* Szczyt przy suwaku w decybelach pełnej skali (−12 przy 1, −26 przy 0,2); null przy zerze. */
+  const decybele = glosnosc => { const s = szczyt(glosnosc); return s > 0 ? 20 * Math.log10(s) : null; };
+
+  // ---------------------------------------------------------------- porównanie
+
+  const porzadek = (a, b) => { const k = s => [s.id.slice(0, 10), s.utworzono, s.id], x = k(a), y = k(b);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+  const suma = t => t.reduce((a, b) => a + b, 0);
+
+  /* Serie próby, które liczą się do porównania (te same co w Proby.daneProby): { seria, b (1: huk), blok }. */
+  function serieProby(sesje) {
+    const s = sesje.filter(q => q.proba && !q.probna).sort(porzadek), w = [];
+    if (!s.length) return w;
+    const pr = s[0].proba;
+    let i = 0;
+    for (const q of s) {
+      i = (q.proba.od ?? null) === null ? i : q.proba.od;
+      for (const r of q.serie) {
+        if ((r.sposob ?? null) === null) continue;
+        if (i < pr.kolejnosc.length && r.sposob === pr.kolejnosc[i] && r.strzaly.filter(L.liczySie).length >= 3)
+          w.push({ seria: r, b: r.sposob === pr.sposoby[1] ? 1 : 0, blok: Math.floor(i / (pr.blok || 4)) });
+        i++;
+      }
+    }
+    return w;
+  }
+
+  /* Pytania poboczne: udział szarpnięć w śladzie (praca 8) i udział ruchu w błysku (praca 9) w seriach z hukiem i w ciszy. */
+  const POBOCZNE = {
+    szarpniecia: q => { const o = q.slad && q.slad.ocena ? q.slad.ocena.szarpniecie : null; return o === "tak" ? 1 : o === "nie" ? 0 : null; },
+    ruch_blysku: q => { const o = q.blysk && q.blysk.ruch ? q.blysk.ruch.werdykt : null; return o === "tak" ? 1 : o === "nie" ? 0 : null; },   // „nie wiadomo” = brak danych
+  };
+
+  function poboczne(sesje, losowan, ziarno) {
+    const sp = serieProby(sesje.filter(q => jestProbaHuku(q.proba))), w = [];
+    Object.entries(POBOCZNE).forEach(([nazwa, f], k) => {
+      const y = [], b = [], blok = [];
+      for (const r of sp) {
+        const v = r.seria.strzaly.filter(L.liczySie).map(f).filter(x => x !== null);
+        if (v.length) { y.push(suma(v) / v.length); b.push(r.b); blok.push(r.blok); }
+      }
+      const nb = suma(b);
+      if (nb < MIN_POBOCZNE || b.length - nb < MIN_POBOCZNE || !y.some(v => v > 0)) return;   // bez danych albo same zera: pytania nie ma
+      const t = P.testSposobow(y, b, blok, PROG_POBOCZNE, losowan, ziarno + 20 + k), sr = c => { const v = y.filter((_, i) => b[i] === c); return 100 * suma(v) / v.length; };
+      w.push({ pytanie: nazwa, p: t.p, huk_pct: sr(1), cisza_pct: sr(0), serie: [b.length - nb, nb] });
+    });
+    let dalej = true;
+    [...w].sort((a, c) => a.p - c.p).forEach((q, i) => { q.prog = PROG_POBOCZNE / (w.length - i); q.wskazuje = dalej = dalej && q.p <= q.prog; });
+    return w;
+  }
+
+  /* % z pracy 11 (o ile mniejszy rozrzut ma lepszy sposób; dodatnie: cisza lepsza) -> o ile % rozrzut z hukiem jest większy niż w ciszy. */
+  const wplyw = v => v === null || !Number.isFinite(v) || v >= 100 ? null : v >= 0 ? 100 * v / (100 - v) : v;
+
+  function pl(v, m = 0) { const k = 10 ** m, w = Math.floor(Math.abs(v) * k + .5) / k; return ((v < 0 && w ? "-" : "") + w.toFixed(m)).replace(".", ","); }
+
+  /* Pytanie główne, ustalone z góry: czy rozrzut serii z hukiem różni się od rozrzutu serii w ciszy (dwustronnie, test z pracy 11,
+     wniosek tylko w ustalonych momentach). Pytania poboczne dopiero po końcu całej próby (wszystkie miejsca planu zajęte). */
+  /* Seria z hukiem, w której huk nie zagrał przy którymś liczonym strzale (dźwięk wstrzymany, strzał zapisany z huk: false),
+     nie liczy się do porównania: kopia sesji z pustą serią (miejsce w kolejności zostaje) i uwaga. */
+  function bezCichychHukow(sesje) {
+    const uw = [], s = sesje.map(q => {
+      if (!jestProbaHuku(q.proba)) return q;
+      return { ...q, serie: q.serie.map(r => {
+        const nie = r.huk === true ? r.strzaly.filter(x => L.liczySie(x) && x.huk === false).length : 0;
+        if (!nie) return r;
+        uw.push(`${q.id}, seria ${r.nr}: huk nie zagrał przy ${nie} z ${r.strzaly.filter(L.liczySie).length} strzałów (dźwięk wstrzymany), nie liczy się.`);
+        return { ...r, strzaly: [], cichy: true };
+      }) };
+    });
+    return { s, uw };
+  }
+
+  function porownajHuk(sesje, { szukana_pct = SZUKANA_PCT, losowan = P.LOSOWAN, ziarno = P.ZIARNO } = {}) {
+    const b = bezCichychHukow(sesje.filter(q => jestProbaHuku(q.proba))), s = b.s;
+    if (!s.length) throw new Error("Te sesje nie mają próby z hukiem.");
+    const w = P.porownajSposoby(s, { szukana_pct: 100 * (1 - 1 / (1 + szukana_pct / 100)), losowan, ziarno });
+    // uwaga „za mało strzałów” pustej (cichej) serii zamieniona na uwagę o wstrzymanym dźwięku; inna przyczyna (inny sposób, ponad plan) zostaje
+    w.uwagi = w.uwagi.map(u => (u.endsWith("za mało strzałów z pewnym położeniem, nie liczy się.") && b.uw.find(c => c.startsWith(u.slice(0, u.indexOf(": ") + 2)))) || u);
+    const [bc, bh] = w.serie, wp = wplyw(w.roznica_pct), gr = w.przedzial_pct ? w.przedzial_pct.map(wplyw) : null;
+    const werdykt = { cisza: "huk szkodzi", huk: "huk pomaga" }[w.werdykt] || w.werdykt;
+    const koniec = w.nastepny === null, jeszcze = werdykt === "nie wiadomo" ? Math.max(0, w.potrzeba_serii - Math.min(bc, bh)) : 0;
+    const proby = s.filter(q => !q.probna), cala = proby.length > 0 && nastepneOd(proby, proby[0].proba) >= proby[0].proba.kolejnosc.length;
+    const pob = cala ? poboczne(s, losowan, ziarno) : [];      // pytania poboczne raz: dopiero gdy zajęte są wszystkie miejsca planu (nie po wczesnym wniosku)
+    const r = { pytanie: "rozrzut", werdykt, serie_cisza: bc, serie_huk: bh, moment: w.moment, nastepny: w.nastepny, p: w.p, prog: w.prog,
+      wplyw_pct: wp, przedzial_wplywu_pct: gr, potrzeba_serii: w.potrzeba_serii, jeszcze_serii: jeszcze, poboczne: pob, uwagi: w.uwagi };
+    const po = w.moment === null ? "" : ` Sprawdzone po ${w.moment} seriach każdego rodzaju.`;
+    let z;
+    if (werdykt === "huk szkodzi") z = `Huk szkodzi: serie z hukiem mają rozrzut większy o ${pl(wp)}% (między ${pl(gr[0])}% a ${gr[1] === null ? "?" : pl(gr[1])}%).${po}`;
+    else if (werdykt === "huk pomaga") z = `Z hukiem rozrzut jest mniejszy o ${pl(-wp)}% (między ${pl(-gr[1])}% a ${pl(-gr[0])}%).${po}`;
+    else if (werdykt === "bez różnicy") z = `Huk nie zmienia rozrzutu o więcej niż ${Math.ceil(Math.max(...gr.map(v => v === null ? 999 : Math.abs(v))) - L.TOL)}%.${po}`;
+    else if (koniec) z = `Próba skończona i nadal nie wiadomo, czy huk szkodzi. Do zobaczenia rozrzutu o ${pl(szukana_pct)}% szerszego potrzeba nowej próby, co najmniej ${w.potrzeba_serii} serii z hukiem i tyle samo w ciszy.`;
+    else z = `Jeszcze nie wiadomo, czy huk szkodzi. Żeby zobaczyć rozrzut o ${pl(szukana_pct)}% szerszy przy huku, potrzeba co najmniej ${w.potrzeba_serii} serii z hukiem i tyle samo w ciszy; jest ${Math.min(bc, bh)}, czyli jeszcze ${jeszcze}. Następne sprawdzenie po ${w.nastepny}.`;
+    const wsk = pob.filter(q => q.wskazuje).map(q => `${q.pytanie === "szarpniecia" ? "Szarpnięć spustem" : "Ruchu w błysku"} jest przy huku ${pl(q.huk_pct)}% strzałów, a w ciszy ${pl(q.cisza_pct)}%.`);
+    return { ...r, zdanie: [z, ...wsk].join(" ") };
+  }
+
+  return { SPOSOBY, SZUKANA_PCT, SZCZYT, GLOSNOSC_START, HZ, MIN_POBOCZNE, PROG_POBOCZNE, probki, szczyt, ogranicz, Odtwarzacz,
+    jestProbaHuku, nowaProbaHuku, planSerii, czyGra, przyStrzale, nastepneOd, decybele, serieProby, poboczne, wplyw, porownajHuk };
+})();
+if (typeof module !== "undefined") module.exports = Huk;
 
 /* ===== app/kolo.js ===== */
 /* Zwężające się koło (praca 12): po zaliczonej serii koło maleje, po niezaliczonej rośnie; po treningu jedna liczba: w jakim kole
@@ -1539,6 +2211,8 @@ const Zapis = (() => {
   const bez = (o, k) => { const w = { ...o }; delete w[k]; return w; };
   const szkielet = serie => ({ schemat: L.SCHEMAT, id: "2000_01_01", bron: "x", odleglosc_m: 5, utworzono: "2000-01-01T00:00", probna: false, proba: null, serie });
   const bledySerii = r => L.sprawdzSesje(szkielet([r]));
+  /* Sam strzał (bez opisu serii): strzał z hukiem sprawdzany tak, jakby seria miała huk; zgodność z serią pilnuje sprawdzenie całej sesji. */
+  const bledyStrzalu = (nr, s) => bledySerii({ nr, ...(s && s.huk === true ? { huk: true } : {}), strzaly: [s] });
 
   /* Tekst z pliku -> sesja albo BladZapisu z opisem. */
   function rozbierz(tekst) {
@@ -1558,7 +2232,7 @@ const Zapis = (() => {
     }
     for (const q of strzaly) {
       const nr = q?.seria, s = q?.dane;
-      if (bledySerii({ nr, strzaly: [s] }).length || s.nr !== q.nr) { uszkodzone.push(q); continue; }
+      if (bledyStrzalu(nr, s).length || s.nr !== q.nr) { uszkodzone.push(q); continue; }
       if (!w.has(nr)) w.set(nr, { nr, sposob: null, tryb: "strzaly", strzaly: [] });       // opis serii przepadł, strzały są całe
       w.get(nr).strzaly.push(s);
     }
@@ -1676,7 +2350,7 @@ const Zapis = (() => {
     async zmienStrzal(id, seria, strzal) { await this.strzal(id, seria, strzal, "put"); }
 
     async strzal(id, seria, strzal, jak) {
-      const b = bledySerii({ nr: seria, strzaly: [strzal] });
+      const b = bledyStrzalu(seria, strzal);
       if (b.length) throw new BladZapisu(b.join(" "));
       await this.wykonaj("readwrite", async (_, serie, strzaly) => {
         if (!await wynik(serie.getKey([id, seria]))) throw new BladZapisu(`W sesji ${id} nie ma serii ${seria}.`);
@@ -1759,6 +2433,9 @@ if (typeof module !== "undefined") module.exports = Zapis;
    await t.skresl(seria, nr);           // ręczne skreślenie liczonego strzału bieżącej albo dopiero co zakończonej serii (ta wraca wtedy jako bieżąca)
    new Trening.Trening({ ..., tryb: "kolo" })   // praca 12, zwężające się koło: każda zwykła seria ma tryb "kolo" i kolo_mm z Kolo (reguła i liczba treningu
                                         // tylko z kolo.js); sesja dostaje "kolo" z ustawieniami. Serie egzaminu zostają zwykłe (tryb "strzaly").
+   new Trening.Trening({ ..., tryb: "huk", proba, graj })   // praca 13, huk w słuchawkach: sesja dostaje proba (Huk.nowaProbaHuku, przy dalszym ciągu z „od”),
+                                        // każda seria sposob i huk z Huk.planSerii, każdy strzał serii z hukiem Huk.przyStrzale zaraz po Licz.strzalZBlysku
+                                        // (graj() woła się w chwili błysku, przed zapisem). Bez serii egzaminu. Seria poza planem: zwykła (sposob null).
 
    Zdarzenia (naZdarzenie): { co: "strzal", strzal, liczony, seria, wazne, sesja }, { co: "seria", wynik, seria, sesja }, { co: "kody", ile, o }, { co: "blad", tekst },
    { co: "sesja", id } (sesja założona albo wznowiona), { co: "klatki", na_s, slabo } (co 0,5 s: ile klatek przeliczono w ostatniej sekundzie),
@@ -1775,6 +2452,7 @@ const Trening = (() => {
   const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
   const _Z = typeof Zapis !== "undefined" ? Zapis : (typeof require !== "undefined" ? require("./zapis.js") : null);
   const _C = typeof Kolo !== "undefined" ? Kolo : require("./kolo.js");
+  const _H = typeof Huk !== "undefined" ? Huk : require("./huk.js");
   const BEZ_KODOW = "brak kodów", RECZNIE = "skreślony ręcznie";
   const KODY_CO = .2, KODY_SZUKAJ_CO = 1, KLATKI_CO = .5;       // [s] licznik kodów na ekranie: co tyle sprawdzany; zgubione kody szukane od nowa najwyżej raz na sekundę (to trwa długo);
                                                                 // zdarzenie „klatki” co tyle
@@ -1783,9 +2461,11 @@ const Trening = (() => {
   const zamknieta = r => liczone(r) >= _L.SERIA || !!(r.egzamin && r.egzamin.po_czasie);
 
   class Trening {
-    constructor({ zapis, bron = "TitanX", odleglosc_m = 5, naZdarzenie = () => {}, teraz = () => new Date(), tryb = "strzaly" }) {
-      if (tryb !== "strzaly" && tryb !== "kolo") throw new Error(`Nieznany tryb treningu: ${tryb}.`);
-      Object.assign(this, { zapis, bron, odleglosc_m, naZdarzenie, teraz, tryb });
+    constructor({ zapis, bron = "TitanX", odleglosc_m = 5, naZdarzenie = () => {}, teraz = () => new Date(), tryb = "strzaly", proba = null, graj = null }) {
+      if (tryb !== "strzaly" && tryb !== "kolo" && tryb !== "huk") throw new Error(`Nieznany tryb treningu: ${tryb}.`);
+      if (tryb === "huk" && !_H.jestProbaHuku(proba)) throw new Error("Trening z hukiem potrzebuje próby z hukiem (Huk.nowaProbaHuku).");
+      Object.assign(this, { zapis, bron, odleglosc_m, naZdarzenie, teraz, tryb, graj });
+      this.proba = tryb === "huk" ? proba : null;                // zapisane w sesji jako "proba"
       this.ustKola = tryb === "kolo" ? _C.ustawienia(odleglosc_m) : null;    // zapisane w sesji jako "kolo"
       this.serieKola = [];                       // zakończone serie trybu koła, po kolei (do reguły i liczby treningu)
       this.blyski = new _W.Blyski();
@@ -1793,7 +2473,7 @@ const Trening = (() => {
       this.ostKody = -Infinity;
       this.ileKodow = 0;
       this.id = null;                            // sesja powstaje przy pierwszym błysku, więc samo włączenie aparatu nie zostawia pustej sesji
-      this.seria = nowaSeria(1, this.koloNastepnej());
+      this.seria = this.planuj(nowaSeria(1, this.koloNastepnej()));
       this.wyniki = [];                          // wyniki zakończonych serii tej sesji
       this.czasy = []; this.odKiedy = null; this.naS = null; this.ostKlatki = -Infinity;   // pomiar klatek na sekundę
       this.kolejka = Promise.resolve();          // zapisy po kolei, w kolejności błysków
@@ -1846,7 +2526,9 @@ const Trening = (() => {
       if (!sesja) throw new Error(`Nie da się dokończyć sesji ${id}: jej opis jest uszkodzony.`);
       Object.assign(this, { id, bron: sesja.bron, odleglosc_m: sesja.odleglosc_m });
       const kolo = sesja.kolo || sesja.serie.some(r => r.tryb === "kolo");                       // tryb z zapisu, nie z przycisku na starcie
-      this.tryb = kolo ? "kolo" : "strzaly";
+      const huk = _H.jestProbaHuku(sesja.proba);
+      this.tryb = kolo ? "kolo" : huk ? "huk" : "strzaly";
+      this.proba = huk ? sesja.proba : null;
       this.ustKola = kolo ? (sesja.kolo || _C.ustawienia(this.odleglosc_m)) : null;
       this.wyniki = sesja.serie.filter(zamknieta).map(r => ({ ..._L.policzSerie(r, this.odleglosc_m), strzaly: r.strzaly }));
       this.serieKola = sesja.serie.filter(r => zamknieta(r) && r.tryb === "kolo").map(r => ({ nr: r.nr, tryb: "kolo", kolo_mm: r.kolo_mm, strzaly: r.strzaly }));
@@ -1854,8 +2536,8 @@ const Trening = (() => {
       if (ost && !zamknieta(ost)) {                                        // niepełna seria wraca; egzamin z chwilą startu, więc czas liczy się dalej
         const kl = _L.liczba(ost.kl_na_s_min) ? ost.kl_na_s_min : null;
         this.seria = { nr: ost.nr, strzaly: ost.strzaly.slice(), zapisana: true, klMin: kl, klZapisane: kl, egzamin: ost.egzamin ? { ...ost.egzamin } : null, pierwsza: ost.pierwsza_dnia === true,
-          tryb: ost.tryb === "kolo" ? "kolo" : "strzaly", kolo_mm: ost.tryb === "kolo" ? ost.kolo_mm : null };
-      } else this.seria = nowaSeria(ost ? ost.nr + 1 : 1, this.koloNastepnej());
+          tryb: ost.tryb === "kolo" ? "kolo" : "strzaly", kolo_mm: ost.tryb === "kolo" ? ost.kolo_mm : null, sposob: ost.sposob ?? null, ...(typeof ost.huk === "boolean" ? { huk: ost.huk } : {}) };
+      } else this.seria = this.planuj(nowaSeria(ost ? ost.nr + 1 : 1, this.koloNastepnej()));
       this.naZdarzenie({ co: "sesja", id });
       return sesja;
     }
@@ -1866,13 +2548,14 @@ const Trening = (() => {
       this.sprawdzCzas();                                                  // strzał po czasie egzaminu idzie już do następnej serii
       const s = this.seria, nr = s.strzaly.reduce((m, q) => Math.max(m, q.nr), 0) + 1, strzal = _L.strzalZBlysku(b, { nr }), liczony = _L.liczySie(strzal);
       if (!liczony) strzal.skreslony = BEZ_KODOW;
+      if (typeof s.huk === "boolean") _H.przyStrzale(s, strzal, this.graj);   // huk w chwili błysku, nie po zapisie
       s.strzaly.push(strzal);
       this.ostatnia = null;
       const wazne = s.strzaly.filter(_L.liczySie).length, koniec = wazne === _L.SERIA;
       if (koniec) {
         if (s.egzamin) s.egzamin.czas_s = Math.max(0, (this.teraz().getTime() - Date.parse(s.egzamin.od)) / 1000);
         if (s.tryb === "kolo") this.serieKola.push({ nr: s.nr, tryb: "kolo", kolo_mm: s.kolo_mm, strzaly: s.strzaly });
-        this.seria = nowaSeria(s.nr + 1, this.koloNastepnej());
+        this.seria = this.planuj(nowaSeria(s.nr + 1, this.koloNastepnej()));
       }
       return this.wKolejce(async () => {
         await this.zapisz(s, strzal, b);
@@ -1911,6 +2594,14 @@ const Trening = (() => {
       return p ? { kolo_mm: p.kolo_mm, zaliczona: p.zaliczona, nastepne_mm: p.nastepne_mm, liczba: _C.liczbaTreningu(k) } : null;
     }
 
+    /* Próba z hukiem: sposób i huk nowej serii z wylosowanej kolejności (Huk.planSerii). Seria poza planem zostaje zwykła. */
+    planuj(s) {
+      if (this.tryb !== "huk") return s;
+      const p = _H.planSerii(this.proba, s.nr);
+      if (p.sposob !== null) { s.sposob = p.sposob; s.huk = p.huk; }
+      return s;
+    }
+
     /* Seria jak w zapisie (laser-1.1): do liczenia wyniku. */
     opisSerii(s) {
       return { nr: s.nr, strzaly: s.strzaly, ...(s.egzamin ? { egzamin: this.opisEgzaminu(s) } : {}), ...(s.pierwsza ? { pierwsza_dnia: true } : {}),
@@ -1922,6 +2613,7 @@ const Trening = (() => {
     /* Bieżąca seria, jeszcze bez strzału, staje się egzaminem. Czas liczy się od teraz. */
     zacznijEgzamin(limit_s = _L.EGZAMIN_S) {
       const s = this.seria;
+      if (this.tryb === "huk") throw new Error("W próbie z hukiem nie ma serii egzaminu: zaburzyłaby wylosowaną kolejność serii z hukiem i w ciszy.");
       if (s.strzaly.length) throw new Error(`Egzamin zaczyna się od pustej serii, a seria ${s.nr} ma już strzały.`);
       s.egzamin = { limit_s, czas_s: null, po_czasie: false, od: this.teraz().toISOString() };
       s.tryb = "strzaly"; s.kolo_mm = null;                                  // egzamin w treningu koła jest zwykłą serią: koła nie zmienia
@@ -1948,7 +2640,7 @@ const Trening = (() => {
         return;
       }
       s.egzamin.po_czasie = true; s.egzamin.czas_s = s.egzamin.limit_s;
-      this.seria = nowaSeria(s.nr + 1, this.koloNastepnej()); this.zostalo = null;
+      this.seria = this.planuj(nowaSeria(s.nr + 1, this.koloNastepnej())); this.zostalo = null;
       return this.wKolejce(async () => {
         if (this.zapis) {
           await this.zapewnij(s);
@@ -1990,7 +2682,7 @@ const Trening = (() => {
     async zapisz(s, strzal, b) {
       if (!this.zapis) return;
       await this.zapewnij(s);
-      if (strzal.skreslony) await this.zapis.dopiszStrzal(this.id, s.nr, strzal);
+      if (strzal.skreslony || "huk" in strzal) await this.zapis.dopiszStrzal(this.id, s.nr, strzal);    // strzał już zrobiony z błysku (Licz.strzalZBlysku), z polem huk
       else await this.zapis.dopiszBlysk(this.id, s.nr, b, { nr: strzal.nr });
       await this.zapiszKlatki(s);
     }
@@ -1999,14 +2691,14 @@ const Trening = (() => {
     async zapewnij(s) {
       if (!this.id) {
         const lista = (await this.zapis.lista()).map(n => n.id), id = _Z.wolneId(this.teraz(), lista);
-        await this.zapis.nowaSesja({ id, bron: this.bron, odleglosc_m: this.odleglosc_m, ...(this.ustKola ? { kolo: this.ustKola } : {}) });
+        await this.zapis.nowaSesja({ id, bron: this.bron, odleglosc_m: this.odleglosc_m, ...(this.ustKola ? { kolo: this.ustKola } : {}), ...(this.proba ? { proba: this.proba } : {}) });
         this.id = id;
         this.pierwszaDnia = !lista.some(n => n.slice(0, 10) === id.slice(0, 10));
         this.naZdarzenie({ co: "sesja", id });
       }
       if (!s.zapisana) {
         s.pierwsza = this.pierwszaDnia && s.nr === 1;
-        await this.zapis.nowaSeria(this.id, { nr: s.nr, sposob: null, tryb: s.tryb, ...(s.tryb === "kolo" ? { kolo_mm: s.kolo_mm } : {}), ...(s.klMin !== null ? { kl_na_s_min: s.klMin } : {}),
+        await this.zapis.nowaSeria(this.id, { nr: s.nr, sposob: s.sposob ?? null, ...(typeof s.huk === "boolean" ? { huk: s.huk } : {}), tryb: s.tryb, ...(s.tryb === "kolo" ? { kolo_mm: s.kolo_mm } : {}), ...(s.klMin !== null ? { kl_na_s_min: s.klMin } : {}),
           ...(s.pierwsza ? { pierwsza_dnia: true } : {}), ...(s.egzamin ? { egzamin: this.opisEgzaminu(s) } : {}) });
         s.zapisana = true; s.klZapisane = s.klMin;
       }
@@ -2022,7 +2714,7 @@ const Trening = (() => {
 
     /* Bieżąca seria: { nr, strzaly, wazne }. */
     biezaca() { const s = this.seria; return { nr: s.nr, strzaly: s.strzaly, wazne: s.strzaly.filter(_L.liczySie).length, egzamin: s.egzamin ? { ...s.egzamin } : null, zostalo_s: this.zostaloS(),
-      tryb: s.tryb, kolo_mm: s.kolo_mm }; }
+      tryb: s.tryb, kolo_mm: s.kolo_mm, sposob: s.sposob ?? null, huk: typeof s.huk === "boolean" ? s.huk : null }; }
 
     /* Seria, której strzał można skreślić ręcznie: bieżąca, gdy ma strzały, inaczej dopiero co zakończona (null, gdy nie ma żadnej). */
     doSkreslenia() {
@@ -2146,7 +2838,8 @@ if (typeof module !== "undefined") module.exports = Glos;
 
 /* ===== app/ekran.js ===== */
 /* Wygląd strony treningu: trzy ekrany (start, trening, historia), rysunek tarczy z trafieniami, eksport i import pliku, egzamin z odliczaniem,
-   głos po serii (Glos), ręczne skreślenie strzału i usuwanie historii (oba z potwierdzeniem), tryb zwężającego się koła (praca 12: koło i liczba treningu z Kolo).
+   głos po serii (Glos), ręczne skreślenie strzału i usuwanie historii (oba z potwierdzeniem), tryb zwężającego się koła (praca 12: koło i liczba treningu z Kolo),
+   huk w słuchawkach (praca 13: plan serii, dźwięk i wynik próby z Huk; głos po serii czeka, aż huk wybrzmi).
    Bez liczenia: liczby serii i sesji daje Licz, przebieg treningu Trening, pamięć Zapis. Położenia mm od środka, x w prawo, y w DÓŁ.
    Dla testów i dla innych źródeł obrazu: window.aplikacja.zacznij("zewnetrzne"), potem aplikacja.klatka({ rgba, W, H, t }), na końcu aplikacja.zakoncz(). */
 "use strict";
@@ -2155,6 +2848,8 @@ const Ekran = (() => {
   const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
   const _G = typeof Glos !== "undefined" ? Glos : require("./glos.js");
   const _C = typeof Kolo !== "undefined" ? Kolo : require("./kolo.js");
+  const _H = typeof Huk !== "undefined" ? Huk : require("./huk.js");
+  const HUK_GL = "trening-laser-huk-glosnosc", HUK_PROBNY = "trening-laser-huk-probny";   // localStorage: suwak (0-1) i „próbny huk już był”
   const GLOS = "trening-laser-glos";                                         // localStorage: "nie", gdy wynik serii ma nie być mówiony
   const SVG = "http://www.w3.org/2000/svg";
   const OTWARTA = "trening-laser-otwarta-sesja";                              // localStorage: id sesji, której nie zamknięto przyciskiem „Zakończ trening"
@@ -2280,6 +2975,7 @@ const Ekran = (() => {
     let zapis = null, trening = null, zrodlo = null, rodzaj = null, odl = 5, blokada = null, ostRys = -1, zakladka = null, doPodmiany = null;
     let domyslne = "aparat", awaria = null, ostJasnosc = -1, ciemnoOd = null, przerwana = null;     // awaria: tekst, gdy aparat nie daje obrazu
     let zegar = null;                                                                                 // odliczanie egzaminu co 0,25 s
+    let huk = null, probaDalej = null;                                                                // odtwarzacz huku; próba z hukiem do dokończenia (z „od”)
     const ekrany = { start: $("ekran-start"), trening: $("ekran-trening"), historia: $("ekran-historia") };
     const pokaz = n => { for (const k in ekrany) ekrany[k].hidden = k !== n; zakladka = n; window.scrollTo(0, 0); if (n === "start") sprawdzPrzerwana(); };
     const blad = (gdzie, t) => { $(gdzie).textContent = t || ""; $(gdzie).hidden = !t; };
@@ -2311,6 +3007,109 @@ const Ekran = (() => {
       }));
       stanEgzaminu();
       stanKola();
+      stanHuku();
+    }
+
+    /* Próba z hukiem: przed serią napis „z hukiem” albo „w ciszy” (z planu w Trening, czyli z Huk.planSerii). */
+    function stanHuku() {
+      const b = trening.biezaca(), e = $("huk-seria");
+      e.hidden = trening.tryb !== "huk";
+      if (e.hidden) return;
+      e.textContent = b.sposob === null ? `Seria ${b.nr}: poza planem próby (próba skończona), zwykła seria bez huku.` : `Ta seria (${b.nr}): ${b.huk ? "z hukiem" : "w ciszy"}`;
+      e.className = "kolo-stan" + (b.huk ? " z-hukiem" : "");
+      e.dataset.huk = b.huk === null ? "" : String(b.huk);
+    }
+
+    /* ---- dźwięk huku ---- */
+    const odtwarzacz = () => huk || (huk = new _H.Odtwarzacz());
+    const pamietaj = (k, v) => { try { localStorage.setItem(k, v); } catch { /* bez pamięci strony */ } };
+    const pamiec_ = k => { try { return localStorage.getItem(k); } catch { return null; } };
+
+    /* Odblokowanie dźwięku: tylko w obsłudze dotknięcia (Safari). Bez Web Audio: „dźwięk niedostępny”, strona działa dalej. */
+    async function wlaczDzwiek() {
+      try { return await odtwarzacz().odblokuj(); }
+      catch (e) { $("huk-stan").textContent = "Dźwięk niedostępny w tej przeglądarce: próby z hukiem nie da się tu prowadzić."; $("huk-stan").className = "zle"; return false; }
+    }
+
+    function glosnosc() {
+      const v = Math.min(Math.max(Number($("huk-glosnosc").value) / 100, 0), 1), db = _H.decybele(v);
+      odtwarzacz().ustawGlosnosc(v);
+      $("huk-glosnosc-opis").textContent = db === null ? "cisza" : `${pl(db, 0)} dB (szczyt ${pl(_H.szczyt(v), 3)} pełnej skali)`;
+      pamietaj(HUK_GL, String(v));
+    }
+
+    /* Huk przy strzale (Huk.przyStrzale w Trening.blysk): mowa telefonu milknie, żeby się nie nakładać. null: dźwięk nie zagrał. */
+    function grajHuk() {
+      if (!huk) return null;
+      try { if (typeof speechSynthesis !== "undefined" && speechSynthesis.speaking) speechSynthesis.cancel(); } catch { /* bez głosu */ }
+      const w = huk.graj();
+      if (!w) $("komunikat").textContent = "Dźwięk wstrzymany przez telefon (np. po rozmowie albo blokadzie ekranu): ten strzał zapisany bez huku, "
+        + "a ta seria nie liczy się do próby. Dotknij ekranu, żeby wznowić dźwięk.";
+      return w;
+    }
+
+    async function probnyHuk() {
+      const ok = await wlaczDzwiek();
+      if (!ok) return;
+      glosnosc();
+      huk.graj();
+      pamietaj(HUK_PROBNY, "tak");
+      $("blad-start").hidden = true;
+      $("huk-stan").className = "drobne";
+      $("huk-stan").textContent = "Huk zagrał. Za głośno: zmniejsz suwak albo głośność telefonu. Za cicho: zwiększ suwak.";
+    }
+
+    /* Sesje jednej próby z hukiem (te same: sposoby, kolejność, momenty), z pamięci telefonu. */
+    async function sesjeProby(proba) {
+      const z = await pamiec(), w = [];
+      for (const n of await z.lista()) {
+        try { const { sesja } = await z.czytaj(n.id); if (sesja && sesja.proba && ["sposoby", "kolejnosc", "momenty"].every(k => JSON.stringify(sesja.proba[k]) === JSON.stringify(proba[k]))) w.push(sesja); }
+        catch { /* uszkodzona sesja nie liczy się */ }
+      }
+      return w;
+    }
+
+    /* Próba z hukiem do dokończenia (z innego treningu, także z poprzedniego dnia), liczona od nowa z pamięci telefonu:
+       {proba (z nowym „od”), od, n, id, bron, odleglosc_m} albo null. */
+    async function znajdzProbeHuku() {
+      let z;
+      try { z = await pamiec(); } catch { return null; }
+      let ost = null;
+      for (const n of await z.lista()) {
+        try { const { sesja } = await z.czytaj(n.id); if (sesja && _H.jestProbaHuku(sesja.proba) && (!ost || sesja.utworzono > ost.utworzono)) ost = sesja; } catch { /* pomijamy */ }
+      }
+      if (!ost) return null;
+      const od = _H.nastepneOd(await sesjeProby(ost.proba), ost.proba), n = ost.proba.kolejnosc.length;
+      return od >= n ? null : { proba: { ...ost.proba, od }, od, n, id: ost.id, bron: ost.bron, odleglosc_m: ost.odleglosc_m };
+    }
+
+    /* Ekran startu trybu huku: propozycja dalszego ciągu. Woła się przy wyborze trybu, przy każdym powrocie na start i w zacznij;
+       starsze, wolniejsze wywołanie nie nadpisuje nowszego. */
+    let nrProby = 0;
+    async function sprawdzProbeHuku() {
+      const nr = ++nrProby, p = await znajdzProbeHuku();
+      if (nr !== nrProby) return probaDalej;
+      $("huk-stan").className = "drobne";
+      $("huk-stan").textContent = pamiec_(HUK_PROBNY) ? "" : "Najpierw „Próbny huk”: bez niego trening z hukiem się nie zacznie.";
+      const ta = p && probaDalej && JSON.stringify(p.proba.kolejnosc) === JSON.stringify(probaDalej.proba.kolejnosc) && !$("huk-dalej").hidden;
+      const wybor = ta ? $("huk-proba-dalej").checked : true;                    // ta sama próba: wybór zostaje; nowa propozycja: dalszy ciąg
+      probaDalej = p;
+      $("huk-dalej").hidden = !p;
+      if (p) {
+        $("huk-dalej-tekst").textContent = `Dalej próba z hukiem z ${nazwaSesji(p.id)}: zrobione ${p.od} z ${p.n} serii (${p.bron}, ${pl(p.odleglosc_m, 0)} m).`;
+        $("huk-proba-dalej").checked = wybor; $("huk-proba-nowa").checked = !wybor;
+      }
+      $("huk-ile-pole").hidden = !!p && $("huk-proba-dalej").checked;
+      return p;
+    }
+
+    /* Po serii próby z hukiem: wynik z wszystkich zapisanych sesji tej próby (Huk.porownajHuk na Proby.porownajSposoby) i ile serii jeszcze. */
+    async function wynikProby(e) {
+      try {
+        const w = _H.porownajHuk(await sesjeProby(trening.proba));
+        e.textContent = `Próba z hukiem: serii w ciszy ${w.serie_cisza}, z hukiem ${w.serie_huk}. ${w.zdanie}`;
+        e.dataset.wynik = JSON.stringify({ werdykt: w.werdykt, serie_cisza: w.serie_cisza, serie_huk: w.serie_huk, jeszcze_serii: w.jeszcze_serii, potrzeba_serii: w.potrzeba_serii, nastepny: w.nastepny });
+      } catch (x) { e.textContent = `Próba z hukiem: ${x.message}`; }
     }
 
     /* Tryb koła: średnica bieżącej serii nad listą strzałów (z Trening.biezaca, czyli z reguły w kolo.js). */
@@ -2325,7 +3124,7 @@ const Ekran = (() => {
     /* Odliczanie egzaminu i przycisk startu (tylko przy pustej serii). */
     function stanEgzaminu() {
       const b = trening.biezaca(), e = $("egzamin-stan");
-      $("egzamin").hidden = !!b.egzamin || b.strzaly.length > 0;
+      $("egzamin").hidden = !!b.egzamin || b.strzaly.length > 0 || trening.tryb === "huk";      // w próbie z hukiem bez egzaminu
       e.hidden = !b.egzamin;
       if (b.egzamin) {
         e.textContent = `Zostało ${minuty(b.zostalo_s)} · strzały ${b.wazne} z ${_L.SERIA}`;          // krótko: na 375 px w jednym wierszu
@@ -2460,7 +3259,9 @@ const Ekran = (() => {
       }
       const zd = doc.createElement("p"), tekst = kolo ? _G.zdanieKola(kolo) : _G.zdanie(w, odl);
       zd.id = "zdanie-serii"; zd.className = "zdanie";
-      k.replaceChildren(h, zd, ...(kolo ? [kk] : []), d, leg, ...(lista.children.length ? [lista] : []));
+      const hw = doc.createElement("p");
+      if (trening.tryb === "huk") { hw.id = "huk-wynik"; hw.className = "huk-wynik"; hw.textContent = `Seria ${w.nr} była ${s.huk === true ? "z hukiem" : s.huk === false ? "w ciszy" : "poza planem próby"}. Liczę wynik próby…`; wynikProby(hw); }
+      k.replaceChildren(h, zd, ...(kolo ? [kk] : []), ...(trening.tryb === "huk" ? [hw] : []), d, leg, ...(lista.children.length ? [lista] : []));
       k.dataset.wynik = dane(w);
       k.hidden = false;
       return { zd, tekst };
@@ -2492,7 +3293,10 @@ const Ekran = (() => {
       else if (z.co === "egzamin") stanEgzaminu();
       else if (z.co === "seria") {
         if (z.wynik.egzamin) $("komunikat").textContent = "";                // „Czas leci od teraz” nieaktualne po egzaminie
-        const { zd, tekst } = wynikSerii(z.wynik, z.seria, z.kolo); powiedzWynik(zd, tekst); stanSerii();
+        const { zd, tekst } = wynikSerii(z.wynik, z.seria, z.kolo), ms = huk ? huk.zostaloMs() : 0;
+        if (ms > 0) { zd.textContent = `„${tekst}”`; zd.dataset.zdanie = tekst; setTimeout(() => powiedzWynik(zd, tekst), ms + 150); }   // głos dopiero po huku
+        else powiedzWynik(zd, tekst);
+        stanSerii();
       }
       else if (z.co === "blad") $("komunikat").textContent = z.tekst;
     }
@@ -2511,17 +3315,36 @@ const Ekran = (() => {
     }
 
     /* jak: "aparat", "film" (plik) albo "zewnetrzne" (klatki z aplikacja.klatka). kontynuuj: id przerwanej sesji z dzisiaj zamiast nowej sesji. */
-    async function zacznij(jak, plik, { kontynuuj = null } = {}) {
+    async function zacznij(jak, plik, { kontynuuj = null, dzwiek = null } = {}) {
       blad("blad-start", ""); $("info-start").hidden = true;
       odl = Number(String($("odleglosc").value).replace(",", "."));
       const bron = $("bron").value.trim() || "TitanX";
       if (!kontynuuj && !(odl > 0 && odl <= 100)) return blad("blad-start", "Podaj odległość w metrach, np. 5.");
       let z;
       try { z = await pamiec(); } catch (e) { return blad("blad-start", e.message); }
-      const tryb = $("tryb-kolo").checked ? "kolo" : "strzaly";
-      trening = new Trening.Trening({ zapis: z, bron, odleglosc_m: odl, naZdarzenie, tryb });
+      const tryb = $("tryb-kolo").checked ? "kolo" : $("tryb-huk").checked ? "huk" : "strzaly";
+      let proba = null, uwagaDzwieku = "";
+      if (tryb === "huk" && !kontynuuj) {
+        if (!await dzwiek) return blad("blad-start", "Dźwięk niedostępny w tej przeglądarce: próby z hukiem nie da się tu prowadzić.");
+        if (!pamiec_(HUK_PROBNY)) return blad("blad-start", "Najpierw naciśnij „Próbny huk” i ustaw głośność w słuchawkach.");
+        // Stan próby liczony od nowa przy każdym starcie (druga sesja tego samego dnia, szybkie „Włącz aparat” zaraz po wyborze trybu):
+        // gdy w pamięci jest próba, której ekran nie pokazał (albo pokazał inną), najpierw pokazujemy wybór.
+        const widac = !$("huk-dalej").hidden, dalej = widac && $("huk-proba-dalej").checked, widziana = probaDalej;
+        const p = await znajdzProbeHuku();
+        await sprawdzProbeHuku();
+        if (p && (!widac || !widziana || JSON.stringify(widziana.proba.kolejnosc) !== JSON.stringify(p.proba.kolejnosc)))
+          return blad("blad-start", "W pamięci jest niedokończona próba z hukiem: wybierz „Dalej próba z hukiem” albo „Nowa próba” i włącz aparat jeszcze raz.");
+        if (dalej && p && (p.bron !== bron || p.odleglosc_m !== odl))
+          return blad("blad-start", `Dalszy ciąg próby z hukiem musi być tą samą bronią z tej samej odległości (${p.bron}, ${pl(p.odleglosc_m, 0)} m): inna broń albo odległość wyłączyłaby wynik całej próby. Zmień broń i odległość z powrotem albo wybierz „Nowa próba”.`);
+        glosnosc();
+        proba = dalej && p ? p.proba
+          : { ..._H.nowaProbaHuku(Number($("huk-ile").value), (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0), od: 0 };   // kolejność do zapisu; ziarno potem niepotrzebne
+      }
+      trening = new Trening.Trening({ zapis: z, bron, odleglosc_m: odl, naZdarzenie, tryb, proba, graj: grajHuk });
       if (kontynuuj) {
         try { await trening.wznow(kontynuuj); odl = trening.odleglosc_m; } catch (e) { trening = null; return blad("blad-start", e.message); }
+        if (trening.tryb === "huk" && !await dzwiek) uwagaDzwieku = " Dźwięk niedostępny: huk nie zagra, a strzały zapiszą się jako bez huku.";
+        else if (trening.tryb === "huk") glosnosc();
       } else { try { localStorage.removeItem(OTWARTA); } catch { /* jak wyżej */ } }
       rodzaj = jak; ostRys = -1; awaria = null; ciemnoOd = null; ostJasnosc = -1;
       $("strzaly").replaceChildren(); $("wynik-serii").hidden = true; $("komunikat").textContent = ""; $("awaria").hidden = true;
@@ -2532,7 +3355,7 @@ const Ekran = (() => {
       if (kontynuuj) {
         const ost = trening.wyniki[trening.wyniki.length - 1];
         if (ost) { const r = wynikSerii(ost, ost, trening.tryb === "kolo" ? trening.stanKola(ost.nr) : null); r.zd.textContent = `„${r.tekst}”`; r.zd.dataset.zdanie = r.tekst; }
-        $("komunikat").textContent = `Dalej trening ${nazwaSesji(kontynuuj)}: seria ${trening.biezaca().nr}, ${trening.biezaca().wazne} z ${_L.SERIA} strzałów.`;
+        $("komunikat").textContent = `Dalej trening ${nazwaSesji(kontynuuj)}: seria ${trening.biezaca().nr}, ${trening.biezaca().wazne} z ${_L.SERIA} strzałów.` + uwagaDzwieku;
       }
       if (jak === "aparat") {
         const przyciski = [$("wlacz"), $("kontynuuj")];
@@ -2621,6 +3444,8 @@ const Ekran = (() => {
         a.append(e);
       }
       if (pk) { const e = doc.createElement("p"); e.className = "kolo-historia"; const lt = _C.liczbaTreningu(sesja); e.dataset.kolo = JSON.stringify(lt); e.textContent = `Zwężające się koło: zaliczonych ${lt.zaliczone} z ${lt.serie}. ${liczbaTreningu(lt, sesja.odleglosc_m)}`; a.append(e); }
+      if (_H.jestProbaHuku(sesja.proba)) { const e = doc.createElement("p"), sp = sesja.serie.filter(r => typeof r.huk === "boolean"); e.className = "drobne huk-historia";
+        e.textContent = `Próba z hukiem: serii z hukiem ${sp.filter(r => r.huk).length}, w ciszy ${sp.filter(r => !r.huk).length} (od miejsca ${(sesja.proba.od ?? 0) + 1} z ${sesja.proba.kolejnosc.length}).`; a.append(e); }
       if (uszkodzone.length) { const u = doc.createElement("p"); u.className = "slabo"; u.textContent = `Uszkodzonych wpisów: ${uszkodzone.length}. Plik z eksportu zawiera je osobno.`; a.append(u); }
       const d = doc.createElement("details"), s = doc.createElement("summary"), lista = doc.createElement("div");
       s.textContent = `Serie (${sesja.serie.length})`; lista.className = "serie";
@@ -2637,6 +3462,7 @@ const Ekran = (() => {
           + (r.najdalszy ? ` Najdalej od pozostałych: nr ${r.najdalszy.nr}, ${r.najdalszy.kierunek}.` : "") : r.egzamin ? "" : `${r.wazne} z ${_L.SERIA} strzałów.`);
         const pr = poKole.get(sesja.serie[i].nr);
         if (pr) l.textContent = `W kole Ø ${pl(pr.kolo_mm)} mm: ${pr.zaliczona === null ? "seria niepełna" : pr.zaliczona ? "zaliczona" : "niezaliczona"}. ` + l.textContent;
+        if (typeof sesja.serie[i].huk === "boolean") l.textContent = (sesja.serie[i].huk ? "Z hukiem. " : "W ciszy. ") + l.textContent;
         const nie = sesja.serie[i].strzaly.filter(q => !_L.oddany(q)).length;
         if (nie) l.textContent += ` Nie liczonych: ${nie}.`;
         opis.append(l);
@@ -2710,15 +3536,30 @@ const Ekran = (() => {
     }
 
     /* ---- przyciski ---- */
-    $("wlacz").onclick = () => { _G.odblokuj(); zacznij(domyslne); };
-    $("kontynuuj").onclick = () => { _G.odblokuj(); if (przerwana) zacznij(domyslne, null, { kontynuuj: przerwana }); };
+    const trybHuk = () => $("tryb-huk").checked;
+    $("wlacz").onclick = () => { _G.odblokuj(); zacznij(domyslne, null, { dzwiek: trybHuk() ? wlaczDzwiek() : null }); };      // dźwięk odblokowany w tym samym dotknięciu
+    $("kontynuuj").onclick = () => { _G.odblokuj(); if (przerwana) zacznij(domyslne, null, { kontynuuj: przerwana, dzwiek: wlaczDzwiek() }); };
+    $("huk-probny").onclick = () => probnyHuk();
+    // wstrzymany dźwięk (iOS po rozmowie, blokadzie ekranu): wznowienie przy powrocie na stronę i przy dotknięciu (iOS wymaga dotknięcia)
+    const wznowHuk = () => { if (huk && trening && trening.tryb === "huk") huk.wznow().then(ok => { if (ok && $("komunikat").textContent.startsWith("Dźwięk wstrzymany")) $("komunikat").textContent = "Dźwięk wznowiony: następna seria z hukiem znów się liczy."; }); };
+    doc.addEventListener("pointerdown", wznowHuk, true);
+    doc.addEventListener("visibilitychange", () => { if (doc.visibilityState === "visible") wznowHuk(); });
+    const czulosc = () => { const n = Number($("huk-ile").value), k = { 10: "mniej więcej co czwarta próba", 20: "mniej więcej co druga próba", 40: "ok. 8 prób na 10" }[n];
+      $("huk-czulosc").textContent = `Przy ${n} seriach każdego rodzaju wpływ +20% rozrzutu wykryje ${k} (sztuczny strzelec o zwykłym rozrzucie; przy rzadkich dużych odskokach mniej).`; };
+    $("huk-ile").onchange = czulosc; czulosc();
+    $("huk-glosnosc").oninput = () => glosnosc();
+    { const v = Number(pamiec_(HUK_GL)); if (v > 0 && v <= 1) $("huk-glosnosc").value = String(Math.round(v * 100)); }
+    $("huk-glosnosc-opis").textContent = `${pl(_H.decybele(Number($("huk-glosnosc").value) / 100), 0)} dB (szczyt ${pl(_H.szczyt(Number($("huk-glosnosc").value) / 100), 3)} pełnej skali)`;
+    for (const r of doc.querySelectorAll("input[name=tryb]")) r.onchange = () => { $("huk-ustawienia").hidden = !trybHuk(); if (trybHuk()) sprawdzProbeHuku(); };
+    for (const r of doc.querySelectorAll("input[name=huk-proba]")) r.onchange = () => { $("huk-ile-pole").hidden = $("huk-proba-dalej").checked && !!probaDalej; };
+    if ($("tryb-huk").checked) { $("huk-ustawienia").hidden = false; sprawdzProbeHuku(); }      // tryb zapamiętany przez przeglądarkę po przeładowaniu
     $("egzamin").onclick = () => zacznijEgzamin();
     $("usun-wszystko").onclick = () => usunWszystko();
     $("glos-wl").checked = mowic();
     $("glos-wl").onchange = e => { try { localStorage.setItem(GLOS, e.target.checked ? "tak" : "nie"); } catch { /* bez pamięci strony */ } };
     $("wlacz-ponownie").onclick = () => wlaczPonownie();
     $("do-historii").onclick = () => historia();
-    $("wroc").onclick = () => { $("komunikat-historii").textContent = ""; $("podmien").hidden = true; $("usuwanie").replaceChildren(); pokaz("start"); };
+    $("wroc").onclick = () => { $("komunikat-historii").textContent = ""; $("podmien").hidden = true; $("usuwanie").replaceChildren(); pokaz("start"); if ($("tryb-huk").checked) sprawdzProbeHuku(); };
     $("zakoncz").onclick = () => zakoncz();
     $("film-plik").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) zacznij("film", f); };
     $("import-plik").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) importuj(await f.text()); };
@@ -2731,7 +3572,8 @@ const Ekran = (() => {
     pokaz("start");
 
     /* ustawZrodlo("zewnetrzne"): przyciski „Włącz aparat” i „Kontynuuj” biorą klatki z aplikacja.klatka (testy, inne źródła obrazu). */
-    return { zacznij, zakoncz, klatka, historia, importuj, sprawdzPrzerwana, ustawZrodlo(j) { domyslne = j; }, get trening() { return trening; }, get ekran() { return zakladka; },
+    return { zacznij, zakoncz, klatka, historia, importuj, sprawdzPrzerwana, sprawdzProbeHuku, ustawZrodlo(j) { domyslne = j; }, get trening() { return trening; }, get ekran() { return zakladka; },
+      get huk() { return huk; },
       get awaria() { return awaria; }, get blokada() { return blokada; } };
   }
 
