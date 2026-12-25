@@ -1,0 +1,2183 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Strona nie może niczego wysłać: polityka poniżej blokuje każde połączenie z siecią. Obraz z aparatu i historia zostają w telefonie. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f6fc9">
+<link rel="icon" href="data:,">
+<title>Trening laserem</title>
+<!-- Plik zbudowany przez tarcze_laser/telefon/zbuduj.py z app/szablon.html i modułów app/*.js. Poprawki wprowadzaj tam, nie tutaj. -->
+<style>
+  :root { --tlo: #fff; --tlo2: #f3f4f6; --tekst: #191919; --tekst2: #5c5c5c; --linia: #d6d6d6; --glowny: #1f6fc9; --dobrze: #1b7a3d; --slabo: #9a5b00; --zle: #b3261e;
+    --pole: #f6d5d2; --punkt: #1f6fc9; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --tlo: #161616; --tlo2: #232323; --tekst: #f1f1f1; --tekst2: #b0b0b0; --linia: #3a3a3a; --glowny: #6fb0ff; --dobrze: #6fd08c; --slabo: #f0b35a; --zle: #ff8f86; --pole: #4a2724; --punkt: #6fb0ff; } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--tlo); color: var(--tekst); font: 16px/1.4 -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 21px; margin: 2px 0 6px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  .drobne { color: var(--tekst2); font-size: 14px; }
+  .przycisk { display: flex; align-items: center; justify-content: center; min-height: 46px; min-width: 46px; padding: 0 16px; border: 1px solid var(--linia); border-radius: 10px;
+    background: transparent; color: var(--tekst); font: inherit; font-weight: 600; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+  .przycisk.glowny { border-color: transparent; background: #1f6fc9; color: #fff; }
+  .przycisk.koniec { border-color: transparent; background: #b3261e; color: #fff; }
+  .przycisk:focus-visible, summary:focus-visible { outline: 3px solid var(--glowny); outline-offset: 2px; }
+  .przycisk:disabled { opacity: .5; }
+  .rzad { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .rzad > .przycisk { flex: 1 1 140px; }
+  .pelny { width: 100%; margin: 10px 0; }
+  .pola { display: grid; grid-template-columns: 1fr 110px; gap: 10px; margin: 12px 0; }
+  .pola label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--tekst2); }
+  input[type=text], input[type=number] { font: inherit; font-size: 16px; min-height: 46px; padding: 0 10px; border: 1px solid var(--linia); border-radius: 10px; background: var(--tlo); color: var(--tekst); width: 100%; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  details { margin: 10px 0; border-top: 1px solid var(--linia); }
+  summary { min-height: 46px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; margin-right: 8px; color: var(--tekst2); }
+  details[open] > summary::before { content: "▾"; }
+  .dobrze { color: var(--dobrze) !important; } .slabo { color: var(--slabo) !important; } .zle { color: var(--zle) !important; }
+  [hidden] { display: none !important; }
+
+  /* trening */
+  .pasek { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 8px; min-height: 32px; }
+  .pasek b { font-size: 17px; }
+  .odznaki { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .ostrzezenie { padding: 8px 10px; border-radius: 8px; background: var(--tlo2); color: var(--zle); font-weight: 600; }
+  .karta.zla { border-color: var(--zle); } .karta.uwaga { border-color: var(--slabo); }
+  .legenda { margin: 8px 0 0; }
+  .odznaka { padding: 4px 10px; border-radius: 99px; background: var(--tlo2); font-weight: 600; font-size: 15px; white-space: nowrap; }
+  #obraz { position: relative; width: fit-content; max-width: 100%; margin: 0 auto 8px; background: #000; border-radius: 10px; overflow: hidden; }
+  #obraz video, #obraz #klatka { display: block; max-width: 100%; height: auto; max-height: 34vh; max-height: 34svh; }
+  #obraz #nakladka { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .strzaly { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+  .strzaly li { padding: 6px 10px; border-radius: 8px; background: var(--tlo2); font-variant-numeric: tabular-nums; }
+  .strzaly li.nie { color: var(--zle); }
+  .karta { border: 1px solid var(--linia); border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .wynik { display: grid; grid-template-columns: minmax(120px, 170px) 1fr; gap: 12px; align-items: start; }
+  @media (max-width: 400px) { .wynik { grid-template-columns: 1fr; } .wynik svg { max-width: 220px; margin: 0 auto; } }
+  .wynik svg, .seria svg { width: 100%; height: auto; display: block; }
+  dl { margin: 0; }
+  dl div { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--linia); }
+  dt { color: var(--tekst2); }
+  dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .poprzednie { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--tekst2); }
+
+  /* historia */
+  .sesja h2 { margin-bottom: 2px; }
+  .serie { display: grid; gap: 10px; margin: 6px 0; }
+  .seria { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linia); font-size: 14px; }
+  .seria p { margin: 0 0 2px; }
+  svg .papier { fill: var(--tlo); } svg .pole { fill: var(--pole); } svg .kolko { fill: none; stroke: var(--linia); }
+  svg .egzamin { fill: none; stroke: var(--tekst2); } svg .grupa { fill: none; stroke: var(--punkt); stroke-dasharray: 3 2; }
+  svg .trafienie { fill: var(--punkt); stroke: var(--tlo); } svg .najdalszy { fill: none; stroke: var(--slabo); } svg text { fill: var(--tekst); font-weight: 700; paint-order: stroke; stroke: var(--tlo); }
+</style>
+</head>
+<body>
+<main>
+  <section id="ekran-start">
+    <h1>Trening laserem</h1>
+    <p>Postaw telefon około pół metra od tarczy, tak żeby widział wszystkie cztery kody w rogach kartki. Strzał liczy się tylko wtedy, gdy widać co najmniej 3 kody. Strzały składają się w serie po 5.</p>
+    <div class="pola">
+      <label>Broń <input type="text" id="bron" value="TitanX" autocomplete="off" maxlength="40"></label>
+      <label>Odległość, m <input type="number" id="odleglosc" value="5" min="1" max="50" step="0.5" inputmode="decimal"></label>
+    </div>
+    <div id="przerwany" class="karta uwaga" hidden>
+      <p id="przerwany-tekst"></p>
+      <button class="przycisk glowny pelny" id="kontynuuj" type="button">Dokończ ten trening</button>
+    </div>
+    <button class="przycisk glowny pelny" id="wlacz" type="button">Włącz aparat</button>
+    <p id="info-start" class="drobne" role="status" hidden></p>
+    <p id="blad-start" class="zle" role="alert" hidden></p>
+    <button class="przycisk pelny" id="do-historii" type="button">Historia treningów</button>
+    <details>
+      <summary>Więcej</summary>
+      <p class="drobne">Nagrany wcześniej film z tarczą (aparat telefonu, 60 klatek na sekundę) aplikacja przelicza tak samo jak obraz na żywo, tylko 4 razy wolniej, niż film trwa.</p>
+      <label class="przycisk pelny" for="film-plik" id="film-przycisk">Wczytaj nagrany film</label>
+      <input type="file" id="film-plik" accept="video/*">
+    </details>
+    <p class="drobne">Obraz z aparatu i historia zostają w telefonie. Strona niczego nie wysyła.</p>
+  </section>
+
+  <section id="ekran-trening" hidden>
+    <div class="pasek"><b id="stan-serii">Seria 1: 0 z 5</b><span class="odznaki"><span id="stan-klatek" class="odznaka" title="Ile klatek obrazu na sekundę telefon przelicza" hidden>– kl./s</span><span id="stan-kodow" class="odznaka" role="status">Kody: szukam</span></span></div>
+    <div id="awaria" class="karta zla" role="alert" hidden>
+      <p><b>Aparat nie działa.</b> <span id="awaria-tekst"></span> Strzały nie są teraz liczone.</p>
+      <button class="przycisk glowny pelny" id="wlacz-ponownie" type="button">Włącz aparat ponownie</button>
+    </div>
+    <div id="obraz"><video id="film" playsinline muted autoplay></video><canvas id="klatka" hidden></canvas><canvas id="nakladka"></canvas></div>
+    <p id="ostrzezenie-klatek" class="ostrzezenie" role="alert" hidden></p>
+    <p id="wskazowka" class="drobne">Zielona ramka: kartka widoczna, strzały są liczone.</p>
+    <ol id="strzaly" class="strzaly" aria-label="Strzały bieżącej serii"></ol>
+    <section id="wynik-serii" class="karta" hidden aria-live="polite"></section>
+    <p id="komunikat" role="status"></p>
+    <button class="przycisk koniec pelny" id="zakoncz" type="button">Zakończ trening</button>
+  </section>
+
+  <section id="ekran-historia" hidden>
+    <div class="pasek"><h1>Historia treningów</h1></div>
+    <div class="rzad">
+      <button class="przycisk" id="wroc" type="button">Wróć</button>
+      <label class="przycisk" for="import-plik" id="import-przycisk">Wczytaj plik z historią</label>
+      <input type="file" id="import-plik" accept=".json,application/json">
+    </div>
+    <p id="komunikat-historii" role="status"></p>
+    <button class="przycisk pelny" id="podmien" type="button" hidden>Podmień sesję w telefonie na tę z pliku</button>
+    <div id="lista-sesji"></div>
+  </section>
+</main>
+<script>
+/* ===== app/kody.js ===== */
+"use strict";
+/* Kody w rogach tarczy: znajdowanie, milimetry od srodka tarczy (x w prawo, y w DOL) i sledzenie kartki z klatki na klatke.
+   Znajdowanie przeniesione z ../test_aparatu.html bez zmiany dzialania (tam y jest w gore). */
+const Kody = (() => {
+/* Kody ArUco 5x5 z rogow tarczy (tarcze_laser/generuj_tarcze.py), po 25 bitow: lewy gorny, prawy gorny, prawy dolny, lewy dolny. EKRAN: tarcza rysowana na monitorze. */
+const EKRAN = 26, KODY = { 10: [20770307, 27450048, 31861521, 6189414], 14: [33356968, 5366655, 9938776, 12493423], 18: [16141764, 17178088, 19782261, 22078528], [EKRAN]: [29609611, 2245190, 3905138, 2368059] };
+const BOK = 26, ROGI = [[12, 12], [172, 12], [172, 242], [12, 242]], SRODEK = [105, 140];       // [mm] na kartce A4
+
+const przez = (h, x, y) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+
+/* Przeksztalcenie plaszczyzny z par [skad, dokad], najmniejsze kwadraty. */
+function przeksztalcenie(pary) {
+  const A = Array.from({ length: 8 }, () => new Float64Array(9));
+  for (const [[x, y], [u, v]] of pary) for (const w of [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]]) for (let i = 0; i < 8; i++) for (let j = 0; j < 9; j++) A[i][j] += w[i] * w[j];
+  for (let k = 0; k < 8; k++) {
+    let m = k;
+    for (let i = k + 1; i < 8; i++) if (Math.abs(A[i][k]) > Math.abs(A[m][k])) m = i;
+    [A[k], A[m]] = [A[m], A[k]];
+    if (Math.abs(A[k][k]) < 1e-12) return null;
+    for (let i = 0; i < 8; i++) if (i !== k) { const f = A[i][k] / A[k][k]; for (let j = k; j < 9; j++) A[i][j] -= f * A[k][j]; }
+  }
+  return A.map((w, i) => w[8] / w[i]);
+}
+
+/* Szuka tarczy po kodach. g: zielony kanal obrazu. Zwraca { zestaw, ile, mm(x, y), obraz(x, y), blad } albo null; x, y obrazu w ulamkach jego szerokosci, mm od srodka tarczy (w prawo, w DOL). h, o: te same przeksztalcenia jako liczby (obraz -> setki mm i odwrotnie).
+   info (nieobowiazkowe): dostaje info.ile, ile kodow jednej tarczy odczytano, takze gdy tarczy nie ma (np. 2 kody to za malo). Wynik od info nie zalezy. */
+function znajdzTarcze(g, W, H, info) {
+  const n = W * H, S = new Uint32Array((W + 1) * (H + 1)), ciemne = new Uint8Array(n), stos = new Int32Array(n), r = Math.round(W * .06), znalezione = {};
+  for (let y = 0; y < H; y++) for (let x = 0, s = 0; x < W; x++) { s += g[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + s; }
+  for (let y = 0; y < H; y++) {
+    const a = Math.max(0, y - r) * (W + 1), b = Math.min(H, y + r + 1), c = b * (W + 1), wys = b - a / (W + 1);
+    for (let x = 0; x < W; x++) { const l = Math.max(0, x - r), p = Math.min(W, x + r + 1); if (g[y * W + x] * (p - l) * wys < .7 * (S[c + p] - S[c + l] - S[a + p] + S[a + l])) ciemne[y * W + x] = 1; }
+  }
+  for (let i0 = 0; i0 < n; i0++) {
+    if (!ciemne[i0]) continue;
+    let s = 0, ile = 0, l = W, p = 0, t = H, d = 0;
+    const q = [[1e9], [-1e9], [-1e9], [1e9]];                 // rogi: LG najmniejsze x+y, PG najwieksze x-y, PD najwieksze x+y, LD najmniejsze x-y
+    ciemne[i0] = 0; stos[s++] = i0;
+    while (s) {
+      const i = stos[--s], x = i % W, y = (i - x) / W;
+      ile++; if (x < l) l = x; if (x > p) p = x; if (y < t) t = y; if (y > d) d = y;
+      if (x + y < q[0][0]) q[0] = [x + y, x, y];
+      if (x - y > q[1][0]) q[1] = [x - y, x + 1, y];
+      if (x + y > q[2][0]) q[2] = [x + y, x + 1, y + 1];
+      if (x - y < q[3][0]) q[3] = [x - y, x, y + 1];
+      if (x > 0 && ciemne[i - 1]) { ciemne[i - 1] = 0; stos[s++] = i - 1; }
+      if (x < W - 1 && ciemne[i + 1]) { ciemne[i + 1] = 0; stos[s++] = i + 1; }
+      if (i >= W && ciemne[i - W]) { ciemne[i - W] = 0; stos[s++] = i - W; }
+      if (i < n - W && ciemne[i + W]) { ciemne[i + W] = 0; stos[s++] = i + W; }
+    }
+    const sz = p - l + 1, wy = d - t + 1;
+    if (Math.min(sz, wy) < 16 || sz > .4 * W || sz > 2 * wy || wy > 2 * sz || ile < .3 * sz * wy) continue;
+    const rogi = q.map(v => [v[1] / W, v[2] / W]), k = odczytajKod(g, W, H, rogi);
+    if (k) (znalezione[k.zestaw] = znalezione[k.zestaw] || {})[k.nr] = rogi.map((v, i) => { const c = (i + k.obrot) % 4; return [v, [(ROGI[k.nr][0] + (c === 1 || c === 2 ? BOK : 0) - SRODEK[0]) / 100, (ROGI[k.nr][1] + (c > 1 ? BOK : 0) - SRODEK[1]) / 100]]; });
+  }
+  const [zestaw, kody] = Object.entries(znalezione).sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0] || [], pary = kody ? Object.values(kody).flat() : [];
+  if (info) info.ile = pary.length / 4;
+  if (pary.length < 12) return null;                          // co najmniej trzy kody
+  const h = przeksztalcenie(pary), o = przeksztalcenie(pary.map(([a, b]) => [b, a]));
+  if (!h || !o) return null;
+  const mm = (x, y) => przez(h, x, y).map(v => v * 100), bl = pary.map(([a, b]) => { const m = mm(...a); return Math.hypot(m[0] - b[0] * 100, m[1] - b[1] * 100); }), blad = Math.max(...bl);
+  return blad > 4 ? null : { zestaw: +zestaw, ile: pary.length / 4, h, o, mm, obraz: (x, y) => przez(o, x / 100, y / 100), blad };
+}
+
+function odczytajKod(g, W, H, rogi) {
+  const h = przeksztalcenie(rogi.map((v, i) => [[i === 1 || i === 2 ? 7 : 0, i > 1 ? 7 : 0], v])), b = [];
+  if (!h) return null;
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+    let s = 0;
+    for (const [u, v] of [[.5, .5], [.3, .5], [.7, .5], [.5, .3], [.5, .7]]) { const [a, c] = przez(h, x + u, y + v); s += g[Math.min(H - 1, Math.max(0, Math.floor(c * W))) * W + Math.min(W - 1, Math.max(0, Math.floor(a * W)))]; }
+    b.push(s);
+  }
+  const prog = (Math.min(...b) + Math.max(...b)) / 2;
+  let m = [], zle = 0;
+  for (let i = 0; i < 49; i++) { const x = i % 7, y = (i - x) / 7, j = b[i] > prog ? 1 : 0; if (x % 6 && y % 6) m.push(j); else zle += j; }
+  if (zle > 1) return null;
+  for (let obrot = 0; obrot < 4; obrot++) {
+    for (const [zestaw, kody] of Object.entries(KODY)) for (let nr = 0; nr < 4; nr++) {
+      let r = 0;
+      for (let i = 0; i < 25; i++) r += m[i] !== (kody[nr] >> (24 - i) & 1);
+      if (r < 2) return { zestaw, nr, obrot };
+    }
+    m = m.map((_, i) => m[(4 - i % 5) * 5 + Math.floor(i / 5)]);
+  }
+  return null;
+}
+
+/* ---- sledzenie kodow z klatki na klatke ---- */
+const KROK = .35, PROBEK = 9;                                 // [mm] odstep i liczba probek w poprzek krawedzi kodu (razem +-1,4 mm; pole kodu ma 3,7 mm)
+
+/* Krawedzie i srodki pol jednego kodu w setkach mm od srodka tarczy. Krawedz: [x, y, nx, ny], n wskazuje jasna strone. Pole: [x, y, 1 jasne albo -1 ciemne]. */
+function wzorKodu(zestaw, nr) {
+  const c = BOK / 7, X = ROGI[nr][0] - SRODEK[0], Y = ROGI[nr][1] - SRODEK[1], kod = KODY[zestaw][nr], krawedzie = [], pola = [];
+  const jasne = (x, y) => x < 0 || y < 0 || x > 6 || y > 6 ? 1 : x % 6 && y % 6 ? kod >> (24 - (y - 1) * 5 - (x - 1)) & 1 : 0;       // dookola kodu jest bialy pas
+  for (let y = 0; y <= 7; y++) for (let x = 0; x <= 7; x++) {
+    const j = jasne(x, y);
+    if (x < 7 && y < 7) pola.push([(X + (x + .5) * c) / 100, (Y + (y + .5) * c) / 100, j ? 1 : -1]);
+    if (y < 7 && j !== jasne(x - 1, y)) krawedzie.push([(X + x * c) / 100, (Y + (y + .5) * c) / 100, j ? 1 : -1, 0]);
+    if (x < 7 && j !== jasne(x, y - 1)) krawedzie.push([(X + (x + .5) * c) / 100, (Y + y * c) / 100, 0, j ? 1 : -1]);
+  }
+  return { krawedzie, pola };
+}
+
+/* Uklad rownan n x n, wiersze [wspolczynniki..., wynik]. */
+function rozwiaz(A) {
+  const n = A.length;
+  for (let k = 0; k < n; k++) {
+    let m = k;
+    for (let i = k + 1; i < n; i++) if (Math.abs(A[i][k]) > Math.abs(A[m][k])) m = i;
+    [A[k], A[m]] = [A[m], A[k]];
+    if (Math.abs(A[k][k]) < 1e-12) return null;
+    for (let i = 0; i < n; i++) if (i !== k) { const f = A[i][k] / A[k][k]; for (let j = k; j <= n; j++) A[i][j] -= f * A[k][j]; }
+  }
+  return A.map((w, i) => w[n] / w[i]);
+}
+
+const odwroc = h => {                                         // odwrotne przeksztalcenie plaszczyzny
+  const [a, b, c, d, e, f, g, i] = h, w = a * e - b * d;
+  return [e - f * i, c * i - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * i - e * g, b * g - a * i].map(v => v / w);
+};
+
+/* Polozenie kartki w kazdej klatce z dokladnoscia do ulamka piksela. Raz znajduje kody (znajdzTarcze), potem poprawia polozenie po krawedziach
+   ich pol, zawsze wzgledem wzoru, wiec blad sie nie zbiera. Zaslonietych kodow nie uzywa: 3-4 kody daja pelna perspektywe, 2 obrot i skale, 1 samo przesuniecie. */
+class SledzKody {
+  constructor({ co = .3 } = {}) { this.co = co; this.o = null; this.zestaw = null; this.szukano = -Infinity; this.widac = 0; }
+
+  /* k: { rgba, W, H, t }. Zwraca { o, ile, blad [mm], zestaw } albo null, gdy kodow nie widac. o: setki mm od srodka tarczy -> ulamki szerokosci obrazu.
+     widac: ile kodow odczytalo ostatnie szukanie w calym obrazie (takze 1 albo 2, gdy tarczy z nich nie ma). */
+  klatka(k) {
+    if (this.W && (k.W !== this.W || k.H !== this.H)) this.o = null;
+    this.W = k.W; this.H = k.H;
+    let w = this.o && this.popraw(k, this.o);
+    if (this.o && !w) { const o = this.zgrubnie(k, this.o); w = o && this.popraw(k, o); }
+    if (!w && k.t - this.szukano >= this.co) {
+      this.szukano = k.t;
+      const n = k.W * k.H, g = new Uint8Array(n);
+      for (let i = 0, j = 1; i < n; i++, j += 4) g[i] = k.rgba[j];
+      const info = {}, T = znajdzTarcze(g, k.W, k.H, info);
+      this.widac = info.ile || 0;
+      if (T) { this.ustaw(T); w = this.popraw(k, T.o); }
+    }
+    if (w) { this.o = w.o; this.kiedy = k.t; } else if (this.o && k.t - this.kiedy > .5) this.o = null;       // po dluzszej przerwie kody znajduje od nowa
+    return w;
+  }
+
+  ustaw(T) { this.o = T.o; if (T.zestaw !== this.zestaw) { this.zestaw = T.zestaw; this.wzory = [0, 1, 2, 3].map(nr => wzorKodu(T.zestaw, nr)); } }
+
+  /* Przesuniecie do ok. 14 mm: gdzie jasne i ciemne pola kodow najlepiej pasuja. */
+  zgrubnie({ rgba, W, H }, o) {
+    const p = [];
+    for (const { pola } of this.wzory) for (const [x, y, j] of pola) { const [u, v] = przez(o, x, y); p.push([u * W, v * W, j]); }
+    const skala = Math.hypot(...[0, 1].map(i => przez(o, .05, 0)[i] - przez(o, -.05, 0)[i])) * W / 10;       // pikseli na mm
+    let naj = 0, dx = 0, dy = 0;
+    const licz = (sx, sy, z, krok) => { for (let a = -z; a <= z; a++) for (let b = -z; b <= z; b++) {
+      const ex = sx + a * krok, ey = sy + b * krok;
+      let s = 0;
+      for (const [u, v, j] of p) { const x = Math.floor(u + ex), y = Math.floor(v + ey); if (x >= 0 && y >= 0 && x < W && y < H) s += j * rgba[(y * W + x) * 4 + 1]; }
+      if (s > naj) { naj = s; dx = ex; dy = ey; }
+    } };
+    licz(0, 0, 9, 1.5 * skala);
+    licz(dx, dy, 2, .6 * skala);
+    if (naj <= 0) return null;
+    const [a, b, c, d, e, f, g, h] = o, X = dx / W, Y = dy / W;
+    return [a + X * g, b + X * h, c + X, d + Y * g, e + Y * h, f + Y, g, h];
+  }
+
+  popraw({ rgba, W, H }, o) {
+    let ile = 0, blad = 9;
+    for (let krok = 0; krok < 4; krok++) {
+      const pkt = [], [a, b, c, d, e, f, g, h] = o;
+      for (let nr = 0; nr < 4; nr++) for (const [x, y, nx, ny] of this.wzory[nr].krawedzie) {
+        const s = [];
+        for (let j = 0; j < PROBEK; j++) {
+          const q = (j - (PROBEK - 1) / 2) * KROK / 100, X = x + q * nx, Y = y + q * ny, w = g * X + h * Y + 1, u = (a * X + b * Y + c) / w * W - .5, v = (d * X + e * Y + f) / w * W - .5, i = Math.floor(u), k = Math.floor(v);
+          if (!(i >= 0 && k >= 0 && i < W - 1 && k < H - 1)) break;
+          const m = (k * W + i) * 4 + 1, p = u - i, r = v - k;
+          s.push((rgba[m] * (1 - p) + rgba[m + 4] * p) * (1 - r) + (rgba[m + 4 * W] * (1 - p) + rgba[m + 4 * W + 4] * p) * r);
+        }
+        if (s.length < PROBEK) continue;
+        const ciemny = (s[0] + s[1]) / 2, kontrast = (s[PROBEK - 1] + s[PROBEK - 2]) / 2 - ciemny;
+        if (kontrast < 10) continue;
+        let suma = 0;
+        for (const v of s) suma += v;
+        pkt.push({ nr, x, y, nx, ny, kontrast, e: KROK * (PROBEK * (ciemny + kontrast) - suma - PROBEK / 2 * kontrast) / kontrast / 100 });        // ile probek lezy po ciemnej stronie
+      }
+      if (pkt.length < 20) return null;
+      const typowy = pkt.map(p => p.kontrast).sort((p, q) => p - q)[pkt.length >> 1], dobre = pkt.filter(p => p.kontrast > .4 * typowy && Math.abs(p.e) < .014);
+      const kody = [0, 1, 2, 3].filter(nr => dobre.filter(p => p.nr === nr).length > .65 * this.wzory[nr].krawedzie.length);
+      ile = kody.length;
+      if (!ile) return null;
+      let uzyte = dobre.filter(p => kody.includes(p.nr));
+      const wiersz = ile > 2 ? p => [p.nx * p.x, p.nx * p.y, p.nx, p.ny * p.x, p.ny * p.y, p.ny, -(p.nx * p.x + p.ny * p.y) * p.x, -(p.nx * p.x + p.ny * p.y) * p.y]
+        : ile > 1 ? p => [p.nx * p.x + p.ny * p.y, p.ny * p.x - p.nx * p.y, p.nx, p.ny] : p => [p.nx, p.ny];
+      let z = null;
+      for (let raz = 0; raz < 2; raz++) {                     // drugi raz bez krawedzi, ktore nie pasuja do reszty
+        const n = wiersz(uzyte[0]).length, A = Array.from({ length: n }, () => new Float64Array(n + 1));
+        for (const p of uzyte) { const w = wiersz(p); for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] += w[i] * w[j]; A[i][n] += w[i] * p.e; } }
+        z = rozwiaz(A);
+        if (!z) return null;
+        const r = uzyte.map(p => Math.abs(wiersz(p).reduce((s, v, i) => s + v * z[i], 0) - p.e)), srodek = r.slice().sort((p, q) => p - q)[r.length >> 1];
+        blad = 148 * srodek;                                  // odchylenie standardowe z mediany, w mm
+        if (!raz) uzyte = uzyte.filter((p, i) => r[i] <= Math.max(4 * srodek, .0005));
+      }
+      const D = ile > 2 ? [1 + z[0], z[1], z[2], z[3], 1 + z[4], z[5], z[6], z[7]] : ile > 1 ? [1 + z[0], -z[1], z[2], z[1], 1 + z[0], z[3], 0, 0] : [1, 0, z[0], 0, 1, z[1], 0, 0];
+      const q = g * D[2] + h * D[5] + 1;
+      o = [a * D[0] + b * D[3] + c * D[6], a * D[1] + b * D[4] + c * D[7], a * D[2] + b * D[5] + c, d * D[0] + e * D[3] + f * D[6], d * D[1] + e * D[4] + f * D[7], d * D[2] + e * D[5] + f, g * D[0] + h * D[3] + D[6], g * D[1] + h * D[4] + D[7]].map(v => v / q);
+      if (krok && Math.max(...z.map(Math.abs)) < 1e-4) break;
+    }
+    return blad > .6 ? null : { o, ile, blad, zestaw: this.zestaw };
+  }
+}
+
+return { EKRAN, KODY, BOK, ROGI, SRODEK, przez, odwroc, przeksztalcenie, znajdzTarcze, odczytajKod, SledzKody };
+})();
+if (typeof module !== "undefined") module.exports = Kody;
+
+/* ===== app/kropka.js ===== */
+"use strict";
+/* Kropka wskaznika, ktory swieci caly czas: gdzie jest w kazdej klatce, w mm od srodka tarczy (x w prawo, y w dol).
+   Kazda klatka jest prostowana wedlug kodow do siatki co 1 mm i porownywana z pusta tarcza z pierwszych 2 s. */
+const Kropka = (() => {
+const _Kody = typeof Kody !== "undefined" ? Kody : require("./kody.js");
+
+const SIATKA = { x0: -103, y0: -138, nx: 206, ny: 293 };       // cala kartka A4, pola 1 x 1 mm
+const KAFEL = 35;                                              // [mm] w takich kawalkach liczy sie zmiana jasnosci (aparat, lampa, cien)
+const OKNO = 45;                                               // [mm] tak daleko od ostatniego polozenia szukamy najpierw
+const BRZEG = 8;                                               // [mm] tak blisko konca kartki kropki nie mierzymy
+const OSTRE = .5;                                              // jaka czesc ostrosci obrazu odejmowac: przesuniecie prostowania o pol pola na krawedzi druku
+const MIN_SILA = 14;                                           // najmniejsze pojasnienie po wygladzeniu (0-255)
+const MAX_POLE = 700;                                          // [mm2] wieksza plama to nie kropka
+const LIN = Float32Array.from({ length: 256 }, (_, v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+
+/* Klatka w siatce mm: srednia z 4 pikseli na pole (gesto) albo jeden, osobno czerwony i zielony (0-255). Pole poza kadrem: r = -1.
+   z: [x0, x1, y0, y1] - ktore pola siatki policzyc; reszta tablic zostaje bez zmian. */
+function wyprostuj({ rgba, W, H }, o, s, r, g, z = [0, s.nx, 0, s.ny], gesto = true) {
+  const [a, b, c, d, e, f, p, q] = o, pod = gesto ? [.25, .75] : [.5], n = pod.length ** 2, D = .01, A = a * W * D, E = d * W * D, P = p * D;
+  for (let y = z[2]; y < z[3]; y++) { const i = y * s.nx; r.fill(0, i + z[0], i + z[1]); g.fill(0, i + z[0], i + z[1]); }
+  for (let y = z[2]; y < z[3]; y++) for (const py of pod) for (const px of pod) {
+    const X = (s.x0 + z[0] + px) / 100, Y = (s.y0 + y + py) / 100;
+    let u = (a * X + b * Y + c) * W, v = (d * X + e * Y + f) * W, w = p * X + q * Y + 1;
+    for (let i = y * s.nx + z[0], k = y * s.nx + z[1]; i < k; i++, u += A, v += E, w += P) {
+      const t = 1 / w, x = u * t, l = v * t;
+      if (x >= 0 && l >= 0 && x < W && l < H) { const m = ((l | 0) * W + (x | 0)) * 4; r[i] += rgba[m]; g[i] += rgba[m + 1]; } else r[i] = -1e6;
+    }
+  }
+  for (let y = z[2]; y < z[3]; y++) for (let i = y * s.nx + z[0], k = y * s.nx + z[1]; i < k; i++) if (r[i] < 0) { r[i] = -1; g[i] = 0; } else { r[i] /= n; g[i] /= n; }
+}
+
+const mediana = t => t.sort()[t.length >> 1];                  // tablice liczbowe z typem sortuja sie liczbowo
+
+/* Ile razy jasniejszy jest obraz (r) niz tlo (r0) w kazdym kaflu, mediana, wiec kropka w kaflu nie przeszkadza. */
+class Jasnosc {
+  constructor(s) { this.s = s; this.kx = Math.max(2, Math.ceil(s.nx / KAFEL)); this.ky = Math.max(2, Math.ceil(s.ny / KAFEL)); this.w = new Float32Array(this.kx * this.ky); this.t = new Float32Array(KAFEL * KAFEL); this.wiersz = new Float32Array(s.nx); }
+  licz(r, r0, wolno, [x0, x1, y0, y1] = [0, this.s.nx, 0, this.s.ny]) {
+    const { s, kx, ky, w, t } = this, dobre = [];
+    w.fill(NaN);
+    for (let v = Math.floor(y0 / KAFEL); v * KAFEL < y1; v++) for (let u = Math.floor(x0 / KAFEL); u * KAFEL < x1; u++) {
+      const l = Math.max(x0, u * KAFEL), p = Math.min(x1, (u + 1) * KAFEL), d = Math.min(y1, (v + 1) * KAFEL);
+      let n = 0;
+      for (let y = Math.max(y0, v * KAFEL); y < d; y += 3) for (let x = l + y % 5; x < p; x += 5) { const i = y * s.nx + x; if (wolno[i] && r[i] > 8 && r[i] < 247 && r0[i] > 15 && r0[i] < 247) t[n++] = r[i] / r0[i]; }
+      if (n >= 12) dobre.push(w[v * kx + u] = mediana(t.subarray(0, n)));
+    }
+    this.calosc = dobre.length ? dobre.sort((a, b) => a - b)[dobre.length >> 1] : 1;
+    for (let i = 0; i < w.length; i++) if (!(w[i] > 0)) w[i] = this.calosc;
+    return this;
+  }
+  /* Mnozniki dla jednego wiersza siatki, plynnie miedzy kaflami. */
+  dla(y, x0 = 0, x1 = this.s.nx) {
+    const { kx, ky, w, wiersz } = this, p = Math.max(0, Math.min(ky - 1.001, (y + .5) / KAFEL - .5)), v = p | 0, q = p - v;
+    for (let x = x0; x < x1; x++) { const a = Math.max(0, Math.min(kx - 1.001, (x + .5) / KAFEL - .5)), u = a | 0, b = a - u, i = v * kx + u; wiersz[x] = (w[i] * (1 - b) + w[i + 1] * b) * (1 - q) + (w[i + kx] * (1 - b) + w[i + kx + 1] * b) * q; }
+    return wiersz;
+  }
+}
+
+/* Pusta tarcza: mediana z kilku wyprostowanych klatek, wyrownanych do jasnosci pierwszej. */
+class Tlo {
+  constructor(s = SIATKA) { this.s = s; this.n = s.nx * s.ny; this.zdj = []; }
+  dodaj(r, g) { this.zdj.push([r.slice(), g.slice()]); }
+  gotowe(zestawKodow = true) {
+    const { n, s, zdj } = this, ile = zdj.length, t = new Float32Array(ile), wszedzie = new Uint8Array(n).fill(1), J = new Jasnosc(s);
+    this.r = new Float32Array(n); this.g = new Float32Array(n); this.wolno = new Uint8Array(n); this.ostre = new Float32Array(n);
+    [this.r, this.g].forEach((cel, k) => {
+      const mn = zdj.map((z, i) => i ? 1 / J.licz(z[k], zdj[0][k], wszedzie).calosc : 1);
+      for (let i = 0; i < n; i++) {                              // sortowanie przez wstawianie: kilka liczb, za to kilkadziesiat tysiecy razy
+        for (let j = 0; j < ile; j++) { const v = zdj[j][0][i] < 0 ? -1 : zdj[j][k][i] * mn[j]; let m = j; while (m && t[m - 1] > v) { t[m] = t[m - 1]; m--; } t[m] = v; }
+        cel[i] = t[ile >> 1];
+      }
+    });
+    for (let i = 0; i < n; i++) this.wolno[i] = this.r[i] >= 0 ? 1 : 0;
+    if (zestawKodow) for (const [X, Y] of _Kody.ROGI) this.zakryj(X - _Kody.SRODEK[0] - 4, Y - _Kody.SRODEK[1] - 4, _Kody.BOK + 8);        // czarno-biale pola kodow udawalyby zmiany
+    for (let y = 1; y < s.ny - 1; y++) for (let x = 1; x < s.nx - 1; x++) {                // jak ostro zmienia sie obraz: tam drobna niedokladnosc prostowania udaje zmiane
+      const i = y * s.nx + x, q = this.r, h = this.g;
+      this.ostre[i] = Math.max(Math.abs(q[i + 1] - q[i - 1]), Math.abs(q[i + s.nx] - q[i - s.nx]), Math.abs(h[i + 1] - h[i - 1]), Math.abs(h[i + s.nx] - h[i - s.nx])) / 2;
+    }
+    this.zdj = [];
+    return this;
+  }
+  zakryj(x0, y0, bok) { const { s } = this; for (let y = Math.max(0, Math.floor(y0 - s.y0)); y < Math.min(s.ny, y0 + bok - s.y0); y++) for (let x = Math.max(0, Math.floor(x0 - s.x0)); x < Math.min(s.nx, x0 + bok - s.x0); x++) this.wolno[y * s.nx + x] = 0; }
+}
+
+/* Szuka czerwonej kropki w klatce wyprostowanej do siatki, wzgledem pustej tarczy. */
+class Szukacz {
+  constructor(tlo) { const { n, s } = tlo; this.tlo = tlo; for (const k of ["d", "c", "sila", "czerwien"]) this[k] = new Float32Array(n); this.stos = new Int32Array(n); this.jr = new Jasnosc(s); this.jg = new Jasnosc(s); this.byl = new Uint8Array(n); }
+
+  /* z: [x0, x1, y0, y1] - pola siatki, ktore sa policzone. Zwraca { x, y, sila, pole } w mm albo null. dokladnie: false = wystarczy srodek najjasniejszego pola. */
+  szukaj(r, g, z = [0, this.tlo.s.nx, 0, this.tlo.s.ny], prog = MIN_SILA, dokladnie = true) {
+    const { tlo, d, c, sila, czerwien, jr, jg, byl } = this, { s, wolno, ostre } = tlo, nx = s.nx, [x0, x1, y0, y1] = z;
+    jr.licz(r, tlo.r, wolno, z); jg.licz(g, tlo.g, wolno, z);
+    let szum = 0, m = 0;
+    for (let y = y0; y < y1; y++) {
+      const a = jr.dla(y, x0, x1), b = jg.dla(y, x0, x1);
+      for (let x = x0, i = y * nx + x0; x < x1; x++, i++) {
+        byl[i] = 0;
+        if (!wolno[i] || r[i] < 0) { d[i] = c[i] = 0; continue; }
+        const u = r[i] - Math.min(255, a[x] * tlo.r[i]), v = g[i] - Math.min(255, b[x] * tlo.g[i]), o = OSTRE * ostre[i];
+        d[i] = Math.max(0, (v > u ? (u + v) / 2 : u) - o);      // przeswietlona kropka robi sie rozowa albo biala, wiec zielony tez sie liczy
+        c[i] = Math.max(0, u - v - o);                           // czerwien: odblask jej nie ma, kropka ma choc na brzegu
+        if ((i & 15) === 0) { szum += Math.abs(u); m++; }
+      }
+    }
+    this.szum = szum /= m || 1;
+    this.wygladz(d, sila, z); this.wygladz(c, czerwien, z);
+    let naj = 0;
+    for (let raz = 0; raz < 4; raz++) {
+      let max = 0, gdzie = 0;
+      for (let y = y0; y < y1; y++) for (let i = y * nx + x0, k = y * nx + x1; i < k; i++) if (sila[i] > max && !byl[i]) { max = sila[i]; gdzie = i; }
+      naj = naj || max;
+      if (max < Math.max(prog, 4 * szum, .35 * naj)) return null;
+      const p = this.plamka(sila, gdzie, .4 * max);
+      if (p.pole < 3 || p.pole > MAX_POLE || Math.max(p.sz, p.wy) > 5 * Math.min(p.sz, p.wy) + 3) continue;
+      let cz = 0;
+      for (let y = Math.max(y0, p.y0 - 4); y <= Math.min(y1 - 1, p.y1 + 4); y++) for (let x = Math.max(x0, p.x0 - 4); x <= Math.min(x1 - 1, p.x1 + 4); x++) cz = Math.max(cz, czerwien[y * nx + x]);
+      if (cz < Math.max(.6 * prog, .12 * max, 3 * szum)) continue;                                // bialy odblask albo zapalona lampa
+      const X = gdzie % nx;
+      return { ...(dokladnie ? this.srodek(r, g, gdzie, z) : { x: s.x0 + X + .5, y: s.y0 + (gdzie - X) / nx + .5 }), sila: max, pole: p.pole };
+    }
+    return null;
+  }
+
+  wygladz(z, w, [x0, x1, y0, y1]) {                            // srednia 3 x 3; brzeg zostaje pusty
+    const { nx } = this.tlo.s;
+    for (let y = y0; y < y1; y++) {
+      if (y === y0 || y === y1 - 1) { w.fill(0, y * nx + x0, y * nx + x1); continue; }
+      let i = y * nx + x0, a = z[i - nx] + z[i] + z[i + nx], b = z[i + 1 - nx] + z[i + 1] + z[i + 1 + nx];
+      w[i] = w[y * nx + x1 - 1] = 0;
+      for (const k = y * nx + x1 - 1; ++i < k;) { const e = z[i + 1 - nx] + z[i + 1] + z[i + 1 + nx]; w[i] = (a + b + e) / 9; a = b; b = e; }
+    }
+  }
+
+  plamka(z, i0, prog) {                                        // spojny obszar powyzej progu; z ma pusty brzeg, wiec nie wyjdzie poza okno
+    const { nx } = this.tlo.s, { stos, byl } = this;
+    let n = 0, pole = 0, x0 = nx, x1 = 0, y0 = 1e9, y1 = 0;
+    const wez = i => { if (byl[i] || z[i] <= prog) return; byl[i] = 1; stos[n++] = i; };
+    wez(i0);
+    while (n) { const i = stos[--n], x = i % nx, y = (i - x) / nx; pole++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); wez(i - 1); wez(i + 1); wez(i - nx); wez(i + nx); }
+    return { pole, x0, x1, y0, y1, sz: x1 - x0 + 1, wy: y1 - y0 + 1 };
+  }
+
+  /* Srodek kropki. Pojasnienie dzielone przez tlo nie zalezy od koloru pola, a obciecie na poziomie, od ktorego obraz jest przeswietlony
+     w najjasniejszym miejscu okolicy, sprawia, ze kropka lezaca na granicy pol nie ciagnie w jedna strone. */
+  srodek(r, g, gdzie, z4) {
+    const { tlo, jr, jg } = this, { s, wolno } = tlo, nx = s.nx, X = gdzie % nx, Y = (gdzie - X) / nx, R = 18, x0 = Math.max(z4[0], X - R), x1 = Math.min(z4[1] - 1, X + R), y0 = Math.max(z4[2], Y - R), y1 = Math.min(z4[3] - 1, Y + R), sz = x1 - x0 + 1;
+    const I = new Float32Array(sz * (y1 - y0 + 1)), Z = new Float32Array(I.length), pulap = [];
+    for (let y = y0, k = 0; y <= y1; y++) {
+      const a = jr.dla(y, x0, x1 + 1), b = jg.dla(y, x0, x1 + 1);
+      for (let x = x0; x <= x1; x++, k++) {
+        const i = y * nx + x;
+        if (!wolno[i] || r[i] < 0) continue;
+        const e = LIN[Math.min(255, Math.round(a[x] * tlo.r[i]))], f = LIN[Math.min(255, Math.round(b[x] * tlo.g[i]))];
+        I[k] = (LIN[Math.round(r[i])] - e) / (e + .02);
+        Z[k] = LIN[Math.round(g[i])] - f;
+        pulap.push((LIN[250] - e) / (e + .02));
+      }
+    }
+    pulap.sort((p, q) => p - q);
+    let gora = pulap[Math.floor(pulap.length * .05)], z = I;
+    if (gora < .08) { z = Z; gora = .5; }                        // papier prawie przeswietlony: zostaje nadmiar przelany do zielonego
+    let max = 0;
+    for (let y = Math.max(1, Y - y0 - 3); y <= Math.min(y1 - y0 - 1, Y - y0 + 3); y++) for (let x = Math.max(1, X - x0 - 3); x <= Math.min(sz - 2, X - x0 + 3); x++) max = Math.max(max, Math.min(gora, z[y * sz + x]));
+    const prog = .35 * max, stos = [(Y - y0) * sz + X - x0], byl = new Uint8Array(z.length);
+    let sx = 0, sy = 0, sw = 0;
+    byl[stos[0]] = 1;
+    while (stos.length) {
+      const i = stos.pop(), x = i % sz, y = (i - x) / sz, w = Math.min(gora, z[i]) - prog;
+      if (w > 0) { sx += w * x; sy += w * y; sw += w; }
+      for (const [j, ok] of [[i - 1, x > 0], [i + 1, x < sz - 1], [i - sz, y > 0], [i + sz, i + sz < z.length]]) if (ok && !byl[j] && z[j] > prog) { byl[j] = 1; stos.push(j); }
+    }
+    return sw > 0 ? { x: s.x0 + x0 + sx / sw + .5, y: s.y0 + y0 + sy / sw + .5 } : { x: s.x0 + X + .5, y: s.y0 + Y + .5 };
+  }
+}
+
+/* Cala droga: klatka po klatce. stan: "szukam kodow", "tlo" (kropki jeszcze nie wlaczac), "kropka juz swieci" (tlo liczone od nowa, trzeba zejsc kropka z tarczy), "kropka", "brak" (nie widac kropki), "bez kodow". */
+class SledzKropke {
+  constructor({ tlo_s = 2, zdjec = 9 } = {}) { this.tlo_s = tlo_s; this.zdjec = zdjec; this.odNowa(); }
+  odNowa() { this.kody = new _Kody.SledzKody(); this.tlo = new Tlo(); this.szukacz = null; this.start = null; this.ost = null; this.zle = null; this.r = new Float32Array(this.tlo.n); this.g = new Float32Array(this.tlo.n); }
+
+  /* k: { rgba, W, H, t }. Zwraca { t, stan, kody: ile widac, probka: [t, x, y, sila] albo null } */
+  klatka(k) {
+    const w = { t: k.t, stan: "bez kodow", kody: 0, probka: null }, p = this.kody.klatka(k);
+    if (!p) { if (this.start === null) w.stan = "szukam kodow"; return w; }
+    w.kody = p.ile;
+    if (!this.szukacz) {
+      w.stan = "tlo";
+      if (p.ile < 3) return w;                                  // pusta tarcza tylko z pewnym polozeniem kartki
+      this.start = this.start ?? k.t;
+      if (k.t - this.start >= this.tlo.zdj.length * this.tlo_s / this.zdjec) { wyprostuj(k, p.o, this.tlo.s, this.r, this.g); this.tlo.dodaj(this.r, this.g); }
+      if (k.t - this.start >= this.tlo_s && this.tlo.zdj.length >= 5) {
+        const zdj = this.tlo.zdj, sz = new Szukacz(this.tlo.gotowe());
+        if (zdj.filter(([r, g]) => sz.szukaj(r, g)).length < 3) this.szukacz = sz;
+        else { this.tlo = new Tlo(); this.start = null; w.stan = this.zle = "kropka juz swieci"; }        // na "pustej" tarczy cos czerwonego sie rusza: tlo od nowa
+      } else if (this.zle) w.stan = this.zle;
+      return w;
+    }
+    const { s } = this.tlo, { r, g, szukacz } = this;
+    const okno = q => { const R = OKNO, X = Math.floor(q.x - s.x0), Y = Math.floor(q.y - s.y0), z = [Math.max(0, X - R), Math.min(s.nx, X + R), Math.max(0, Y - R), Math.min(s.ny, Y + R)]; wyprostuj(k, p.o, s, r, g, z); return szukacz.szukaj(r, g, z); };
+    let b = this.ost && k.t - this.ost.t < .4 ? okno(this.ost) : null;          // najpierw okolica ostatniego polozenia, to kilka razy taniej
+    if (b && Math.hypot(b.x - this.ost.x, b.y - this.ost.y) > 20) b = okno(b);                // przy brzegu okna kropka moze byc przycieta
+    if (!b) { wyprostuj(k, p.o, s, r, g, undefined, false); b = szukacz.szukaj(r, g, undefined, undefined, false); b = b && okno(b); }
+    if (b && (b.x - s.x0 < BRZEG || b.y - s.y0 < BRZEG || s.x0 + s.nx - b.x < BRZEG || s.y0 + s.ny - b.y < BRZEG)) b = null;      // wjezdza na kartke albo zjezdza: widac tylko kawalek
+    w.stan = b ? "kropka" : "brak";
+    if (b) { this.ost = { t: k.t, x: b.x, y: b.y }; w.probka = [k.t, b.x, b.y, b.sila]; }
+    return w;
+  }
+}
+
+return { SIATKA, wyprostuj, Jasnosc, Tlo, Szukacz, SledzKropke };
+})();
+if (typeof module !== "undefined") module.exports = Kropka;
+
+/* ===== app/wykrywanie.js ===== */
+"use strict";
+/* Blyski lasera z atrapy z impulsem (ok. 60 ms): kiedy, gdzie i jak kropka sie przesuwala w czasie blysku. x w prawo, y w DOL, mm od srodka tarczy.
+   Klasa Wykrywacz jest przeniesiona z ../test_aparatu.html bez zmiany dzialania; Blyski doklada milimetry i polozenie z kazdej klatki blysku. */
+const Wykrywanie = (() => {
+const _Kody = typeof Kody !== "undefined" ? Kody : require("./kody.js"), _Kropka = typeof Kropka !== "undefined" ? Kropka : require("./kropka.js");
+const DLUGI_BOK = 640;        // na takim obrazie szukamy blysku
+const WSTECZ = 0.10;          // porownanie z obrazem sprzed tylu sekund
+const MAX_BLYSK = 0.25;       // dluzsze swiecenie to nie strzal
+const PROG = 12;              // najmniejszy skok czerwieni po wygladzeniu (0-255)
+
+const ZASIEG = 8;             // drzenie reki: szukamy przesuniecia obrazu do 8 pol po 4 piksele
+
+/* O ile bardziej czerwono jest teraz (r, g) niz przedtem (r0, g0). Bialy odblask podnosi tez zielony, wiec odpada.
+   Na jasnym czerwonym polu czerwien nie ma dokad rosnac, a przeswietlona kropka robi sie rozowa: tam liczy sie samo rozjasnienie. */
+const przyrost = (r, g, r0, g0) => { const u = r - r0, v = g - g0; return v <= 0 ? u : r0 > 180 && r0 - g0 > 60 && v > u / 3 ? (u + v) / 2 : u - v; };
+
+class Wykrywacz {
+  constructor(W, H) {
+    this.W = W; this.H = H; this.w = Math.ceil(W / 4); this.h = Math.ceil(H / 4);
+    this.bufor = []; this.wolne = [];                       // ostatnie klatki (czerwony, zielony i zielony 4 razy mniejszy) i tablice do ponownego uzycia
+    this.d = new Int16Array(W * H); this.t = new Int16Array(W * H); this.s = new Int32Array(W); this.stos = new Int32Array(W * H); this.pkt = new Int32Array(W * H); this.skala = new Uint8Array(256);
+    this.blysk = null;
+  }
+
+  /* Jedna klatka RGBA z chwili t [s]. Zwraca { p: plamka albo null, wyrazna: czy zrobic zdjecie, strzal: zakonczony blysk albo null, dlugi, ruszony } */
+  klatka(a, t) {
+    const { W, H, w: mw, h: mh } = this, n = W * H, buf = this.bufor, b = this.wolne.pop() || { r: new Uint8Array(n), g: new Uint8Array(n), m: new Uint16Array(mw * mh) }, { r, g, m } = b;
+    m.fill(0);
+    for (let y = 0, i = 0, j = 0; y < H; y++) for (let x = 0, k = (y >> 2) * mw; x < W; x++, i++, j += 4) { r[i] = a[j]; m[k + (x >> 2)] += g[i] = a[j + 1]; }
+    b.t = t;
+    while (buf.length > 1 && t - buf[1].t >= WSTECZ - 1e-6) this.wolne.push(buf.shift());
+    const wiek = buf.length ? t - buf[0].t : 0, z = wiek >= WSTECZ - 1e-6 && wiek < 4 * WSTECZ ? this.przesuniecie(b, buf[0]) : null;
+    this.slad = null;                                       // najsilniejsza zmiana, ktora nie zostala blyskiem, i dlaczego
+    let p = z && z.zgodny ? this.szukaj(b, buf[0], z) : null;
+    if (p && this.blysk && p.skok < 2 * this.blysk.max && Math.hypot(p.x - this.blysk.x, p.y - this.blysk.y) > 25) { this.slad = { sila: p.skok, co: "zajęty innym śladem" }; p = null; }           // cos innego i nie silniejszego w innym miejscu
+    const w = { p, wyrazna: false, strzal: null, dlugi: false, ruszony: false };
+    if (p) {
+      const q = this.blysk && p.skok < 2 * this.blysk.max ? this.blysk : (this.blysk = { od: t, n: 0, max: 0, p });          // duzo silniejszy: blysk zaczyna sie teraz, wczesniej byl tylko slaby slad
+      q.do = t; q.x = p.x; q.y = p.y;
+      if (!q.n) { q.obraz = { r: r.slice(), g: g.slice(), m: m.slice() }; q.ruch = Math.hypot(z.w(p.x, p.y).dx, z.w(p.x, p.y).dy); w.wyrazna = true; }        // pierwsza wyrazna klatka: pozniej lufa juz ucieka
+      q.n++; q.max = Math.max(q.max, p.skok);
+    } else if (this.blysk && t - this.blysk.do > .12) {
+      const q = this.blysk, v = this.przesuniecie(q.obraz, b), x = q.p.x + v.w(q.p.x, q.p.y).dx, y = q.p.y + v.w(q.p.x, q.p.y).dy; this.blysk = null;        // gdzie to miejsce jest teraz
+      const zostalo = v.jas * this.srednia(r, { x, y }) - q.p.tlo;
+      w.dlugi = q.do - q.od > MAX_BLYSK || (v.zgodny && zostalo > .5 * q.p.skok);              // swieci dalej: to nie blysk
+      w.ruszony = !w.dlugi && (!v.zgodny || !this.nowa(q.obraz, q.p, b, x - q.p.x, y - q.p.y, v.jas));                 // obraz uciekl albo to czerwona rzecz, ktora tylko sie przesuwa
+      q.obraz = null;
+      q.teraz = { x, y };
+      if (!w.dlugi && !w.ruszony) w.strzal = q; else w.odrzut = { od: q.od, sila: q.max, co: w.dlugi ? "świecił za długo" : "uznany za ruch" };
+    }
+    buf.push(b);
+    return w;
+  }
+
+  /* Gdzie kazde pole obrazu k (3 x 5 pol) jest w obrazie f: przesuniecia do ok. 35 pikseli. Najpierw caly obraz 4 razy mniejszy, potem kazde pole dokladnie,
+     bo reka tez obraca i przybliza telefon. zgodny: false, gdy obraz jest calkiem inny. */
+  przesuniecie(k, f) {
+    const { W, H, w, h } = this, z = this.dopasuj(k.m, f.m, w, h, [0, 0, w, h], 1, 160, ZASIEG, 0, 0), v = { pola: [], zgodny: !z || z.reszta < .7 };
+    const c = z && this.dopasuj(k.g, f.g, W, H, [0, 0, W, H], 3, 25, 3, 4 * z.dx, 4 * z.dy) || { dx: 0, dy: 0 };             // gladka sciana: nie ma czego porownac
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) {
+      const o = [Math.round(x * W / 3), Math.round(y * H / 5), Math.round((x + 1) * W / 3), Math.round((y + 1) * H / 5)], d = z && v.zgodny && this.dopasuj(k.g, f.g, W, H, o, 3, 25, 4, c.dx, c.dy) || c;
+      v.pola.push({ o, dx: d.dx, dy: d.dy });
+    }
+    v.jas = v.zgodny ? this.jasniej(k.g, f.g, v.pola) : 1;
+    v.w = (x, y) => v.pola[Math.min(4, Math.max(0, Math.floor(y * 5 / H))) * 3 + Math.min(2, Math.max(0, Math.floor(x * 3 / W)))];
+    return v;
+  }
+
+  /* Ile razy obraz k jest jasniejszy od f: aparat sam zmienia naswietlanie, a wtedy cale czerwone pole rosnie i udaje kropke. Srodkowa z pol, wiec cien albo lampa w kilku polach nie szkodzi. */
+  jasniej(k, f, pola) {
+    const { W, H } = this, w = [];
+    for (const { o: [x0, y0, x1, y1], dx, dy } of pola) {
+      let a = 0, b = 0;
+      for (let y = Math.max(y0, -dy); y < Math.min(y1, H - dy); y += 5) for (let i = y * W + Math.max(x0, -dx), n = y * W + Math.min(x1, W - dx), s = dy * W + dx; i < n; i += 5) if (k[i] > 20 && k[i] < 240 && f[i + s] > 20 && f[i + s] < 240) { a += k[i]; b += f[i + s]; }
+      if (b > 5000) w.push(a / b);
+    }
+    return w.length ? w.sort((a, b) => a - b)[w.length >> 1] : 1;
+  }
+
+  /* Najlepsze przesuniecie obszaru do M pikseli od (cx, cy). Porownuje skosne roznice jasnosci, wiec lampa i cien nie przeszkadzaja. reszta: jaka czesc roznic nie pasuje. */
+  dopasuj(k, f, W, H, [x0, y0, x1, y1], krok, prog, M, cx, cy) {
+    const s = 2 * W + 2, pkt = this.pkt, w = { dx: cx, dy: cy, reszta: 1 };
+    const l = Math.max(x0, M - cx), p = Math.min(x1, W - 2 - M - cx, W - 2), g = Math.max(y0, M - cy), d = Math.min(y1, H - 2 - M - cy, H - 2);
+    let ile = 0, suma = 0, naj = Infinity;
+    for (let y = g; y < d; y += krok) for (let x = l + y % krok; x < p; x += krok) { const i = y * W + x; if (Math.abs(k[i + s] - k[i]) > prog) pkt[ile++] = i; }
+    if (ile < 40) return null;
+    const co = Math.ceil(ile / (x1 - x0 < W ? 120 : 700));
+    for (let n = 0; n < ile; n += co) suma += Math.abs(k[pkt[n] + s] - k[pkt[n]]);
+    for (let dy = cy - M; dy <= cy + M; dy++) for (let dx = cx - M; dx <= cx + M; dx++) {
+      const o = dy * W + dx;
+      let r = 0;
+      for (let n = 0; n < ile && r < naj; n += co) { const i = pkt[n]; r += Math.abs(f[i + o + s] - f[i + o] - k[i + s] + k[i]); }
+      if (r < naj) { naj = r; w.dx = dx; w.dy = dy; }
+    }
+    w.reszta = naj / suma;
+    return w;
+  }
+
+  /* Czy plamki p z obrazu k naprawde nie ma w obrazie f. (dx, dy): gdzie w f jest to miejsce. Okolica plamki jest dopasowana jeszcze raz, dokladnie:
+     brzeg czerwonej rzeczy, ktora sie tylko przesunela, wtedy znika, a blysk zostaje. */
+  nowa(k, p, f, dx, dy, jas) {
+    const { W, H, pkt } = this, X = Math.round(p.x), Y = Math.round(p.y), M = 5, R = 27;
+    let ile = 0, naj = Infinity, mx = dx, my = dy;
+    for (let y = Math.max(0, M - dy, Y - R); y <= Math.min(H - 1, H - 1 - M - dy, Y + R); y += 3) for (let x = Math.max(0, M - dx, X - R); x <= Math.min(W - 1, W - 1 - M - dx, X + R); x += 3) pkt[ile++] = y * W + x;
+    for (let v = dy - M; v <= dy + M; v++) for (let u = dx - M; u <= dx + M; u++) {
+      const o = v * W + u;
+      let r = 0;
+      for (let n = 0; n < ile && r < naj; n++) { const i = pkt[n]; r += Math.abs(k.r[i] - jas * f.r[i + o]) + Math.abs(k.g[i] - jas * f.g[i + o]); }
+      if (r < naj) { naj = r; mx = u; my = v; }
+    }
+    const wzrost = (x, y, u, v) => { const q = { x, y }, w = { x: x + mx + u, y: y + my + v }; return przyrost(this.srednia(k.r, q), this.srednia(k.g, q), Math.min(255, jas * this.srednia(f.r, w)), Math.min(255, jas * this.srednia(f.g, w))); };
+    let bylo = 0, jest = 0;                                 // cala kropka: srodek przeswietlonej jest bialy, a czesc moze lezec na brzegu pola
+    for (let y = p.y - 12; y <= p.y + 12; y += 3) for (let x = p.x - 12; x <= p.x + 12; x += 3) {
+      const v = wzrost(x, y, dx - mx, dy - my);
+      if (v < .4 * p.skok) continue;
+      bylo += v;
+      jest += Math.min(v, Math.max(0, wzrost(x, y, 0, 0) + Math.min(wzrost(x, y, 1, 0), wzrost(x, y, -1, 0), wzrost(x, y, 0, 1), wzrost(x, y, 0, -1))) / 2);        // dopasowanie jest dokladne do pol piksela
+    }
+    return jest > .5 * bylo;                                // blysk zostaje prawie caly, po samym przesunieciu zostaja resztki
+  }
+
+  /* Suma z kwadratu 5 x 5 (25 razy srednia): szum maleje 5 razy, a plamka zostaje. Liczby calkowite, bo tak jest najszybciej. */
+  wygladz() {
+    const { W, H, d, t, s } = this;
+    for (let y = 0; y < H; y++) {
+      const o = y * W, k = o + W - 2;
+      let v = d[o] + d[o + 1] + d[o + 2];
+      t[o] = v; t[o + 1] = v += d[o + 3]; t[o + 2] = v += d[o + 4];
+      for (let i = o + 3; i < k; i++) t[i] = v += d[i + 2] - d[i - 3];
+      t[k] = v -= d[k - 3]; t[k + 1] = v - d[k - 2];
+    }
+    for (let x = 0; x < W; x++) s[x] = t[x] + t[x + W];
+    for (let y = 0; y < H; y++) {
+      const i = y * W, a = y + 2 < H ? i + 2 * W : -1, b = y > 2 ? i - 3 * W : -1;
+      if (a >= 0 && b >= 0) for (let x = 0; x < W; x++) d[i + x] = s[x] += t[a + x] - t[b + x];
+      else for (let x = 0; x < W; x++) d[i + x] = s[x] += (a >= 0 ? t[a + x] : 0) - (b >= 0 ? t[b + x] : 0);
+    }
+  }
+
+  /* Zwarta czerwona plamka, ktorej nie bylo chwile wczesniej. z: gdzie wtedy bylo kazde pole obrazu. Bialy odblask podnosi tez zielony, wiec odpada. */
+  szukaj(b, o, z) {
+    const { W, H, d } = this, n = W * H, { r, g } = b, R = o.r, G = o.g, J = this.skala;
+    for (let i = 0; i < 256; i++) J[i] = Math.min(255, Math.round(i * z.jas));
+    d.fill(0);                                              // brzeg, ktorego wczesniej nie bylo widac, zostaje pusty
+    for (const { o: [x0, y0, x1, y1], dx, dy } of z.pola) for (let y = Math.max(y0, -dy); y < Math.min(y1, H - dy); y++) for (let i = y * W + Math.max(x0, -dx), k = y * W + Math.min(x1, W - dx), s = dy * W + dx; i < k; i++) {
+      d[i] = przyrost(r[i], g[i], J[R[i + s]], J[G[i + s]]);
+    }
+    this.wygladz();
+    let szum = 0, m = 0, naj = 0;
+    for (let i = 0; i < n; i += 97) { szum += Math.abs(d[i]); m++; }
+    for (let k = 0; k < 6; k++) {                             // najsilniejsza zmiana moze byc cieniem albo przesunieta rzecza: wtedy patrzymy na nastepna, niewiele slabsza
+      let max = 0, gdzie = 0;
+      for (let i = 0; i < n; i++) if (d[i] > max) { max = d[i]; gdzie = i; }
+      naj = naj || max;
+      const slad = co => { this.slad = this.slad || { sila: max / 25, co }; };
+      if (max < Math.max(25 * PROG, 8 * szum / m, .4 * naj)) return slad("za słaby"), null;
+      const w = this.plamka(gdzie, max);
+      if (!w) { slad("zły kształt"); continue; }
+      const v = z.w(w.x, w.y);
+      if (w.x < 8 || w.y < 8 || w.x > W - 9 || w.y > H - 9) continue;                          // na samym brzegu kadru rzeczy pojawiaja sie i znikaja
+      if (!this.nowa(b, w, o, v.dx, v.dy, z.jas)) { slad("wygląda na przesunięcie"); continue; }
+      w.tlo = Math.min(255, z.jas * this.srednia(o.r, { x: w.x + v.dx, y: w.y + v.dy }));
+      return w;
+    }
+    return null;
+  }
+
+  plamka(gdzie, max) {                                        // spojny obszar powyzej 40% szczytu, w okolicy bez wielu innych zmian
+    const { W, H, d, stos } = this, n = W * H, prog = .4 * max, bok = Math.round(W * .19), u = gdzie % W, v = (gdzie - u) / W;
+    let ile = 0, sx = 0, sy = 0, sw = 0, l = W, p = 0, g = H, dol = 0, razem = 0, s = 0;
+    for (let y = Math.max(0, v - bok); y < Math.min(H, v + bok); y++) for (let x = Math.max(0, u - bok); x < Math.min(W, u + bok); x++) if (d[y * W + x] > prog) razem++;
+    const wez = i => { stos[s++] = i; ile++; const x = i % W, y = (i - x) / W, w = d[i]; sx += x * w; sy += y * w; sw += w; l = Math.min(l, x); p = Math.max(p, x); g = Math.min(g, y); dol = Math.max(dol, y); d[i] = 0; };
+    wez(gdzie);
+    while (s) {
+      const i = stos[--s], x = i % W;
+      if (x > 0 && d[i - 1] > prog) wez(i - 1);
+      if (x < W - 1 && d[i + 1] > prog) wez(i + 1);
+      if (i >= W && d[i - W] > prog) wez(i - W);
+      if (i < n - W && d[i + W] > prog) wez(i + W);
+    }
+    const sz = p - l + 1, wy = dol - g + 1;
+    return ile < 12 || sz > bok || wy > bok || razem > 3 * ile || Math.max(sz, wy) > 3 * Math.min(sz, wy) || ile < .4 * sz * wy ? null : { x: sx / sw, y: sy / sw, skok: max / 25 };
+  }
+
+  srednia(r, p) {
+    const { W, H } = this, X = Math.max(0, Math.min(W - 1, Math.round(p.x))), Y = Math.max(0, Math.min(H - 1, Math.round(p.y)));
+    let s = 0, n = 0;
+    for (let y = Math.max(0, Y - 2); y <= Math.min(H - 1, Y + 2); y++) for (let x = Math.max(0, X - 2); x <= Math.min(W - 1, X + 2); x++) { s += r[y * W + x]; n++; }
+    return s / n;
+  }
+
+  papier([x, y, w, h]) {                                      // 70. percentyl w ramce: glownie bialy papier
+    const { W, H } = this, g = this.bufor[this.bufor.length - 1].g, ile = new Uint32Array(256);
+    let n = 0;
+    for (let v = Math.round(y * H); v < (y + h) * H; v += 3) for (let u = Math.round(x * W); u < (x + w) * W; u += 3) { ile[g[v * W + u]]++; n++; }
+    let s = 0, i = 0;
+    while (i < 255 && (s += ile[i]) < .7 * n) i++;
+    return i;
+  }
+}
+/* Zmniejszony obraz (tylko czerwony i zielony), srednia z pikseli, jak robi to canvas. */
+function zmniejsz({ rgba, W, H }, w, h, cel) {
+  const k = W / w;
+  if (k === 1 && H === h) return rgba;
+  if (k === 2 && 2 * h <= H) {                                 // 1280 -> 640, najczestszy przypadek, osobno, bo kilka razy szybciej
+    for (let y = 0, i = 0, d = 4 * W; y < h; y++) for (let x = 0, j = 2 * y * d; x < w; x++, i += 4, j += 8) { cel[i] = rgba[j] + rgba[j + 4] + rgba[j + d] + rgba[j + d + 4] + 2 >> 2; cel[i + 1] = rgba[j + 1] + rgba[j + 5] + rgba[j + d + 1] + rgba[j + d + 5] + 2 >> 2; }
+  } else {                                                      // srednia z rownych podprobek: najblizszy piksel gubilby cienkie linie i udawal zmiany
+    const m = Math.ceil(k), n = m * m;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      let r = 0, g = 0;
+      for (let v = 0; v < m; v++) for (let u = 0, a = Math.min(H - 1, Math.floor((y + (v + .5) / m) * H / h)) * W; u < m; u++) { const j = (a + Math.min(W - 1, Math.floor((x + (u + .5) / m) * k))) * 4; r += rgba[j]; g += rgba[j + 1]; }
+      cel[i] = r / n; cel[i + 1] = g / n;
+    }
+  }
+  return cel;
+}
+
+const PRZED = .14, NAJWIECEJ = 24;                              // [s] ile obrazu trzymamy na zapas i ile klatek najwyzej
+
+class Blyski {
+  constructor() { this.wyk = null; this.zapas = []; this.wolne = []; }
+
+  /* k: { rgba, W, H, t, maly }; maly (nieobowiazkowy): ta sama klatka zmniejszona juz przez canvas, { rgba, W, H }.
+     Zwraca wynik Wykrywacza i dodatkowo blysk: null albo { t0, t1, x, y, kody, blad_kodow, klatek, sila, px, slad: [[t od poczatku blysku, x, y, sila]...] }. Bez kodow x i y sa null, slad pusty. */
+  klatka(k) {
+    const s = Math.max(1, Math.max(k.W, k.H) / DLUGI_BOK), w = k.maly ? k.maly.W : Math.round(k.W / s), h = k.maly ? k.maly.H : Math.round(k.H / s);
+    if (!this.wyk || this.wyk.W !== w || this.wyk.H !== h || this.W !== k.W || this.H !== k.H) { this.wyk = new Wykrywacz(w, h); this.maly = new Uint8ClampedArray(w * h * 4); this.zapas = []; this.wolne = []; this.W = k.W; this.H = k.H; }
+    const trwal = !!this.wyk.blysk, wynik = this.wyk.klatka(k.maly ? k.maly.rgba : zmniejsz(k, w, h, this.maly), k.t);
+    const b = this.wolne.pop() || new Uint8ClampedArray(k.rgba.length);
+    b.set(k.rgba);
+    this.zapas.push({ rgba: b, W: k.W, H: k.H, t: k.t });
+    wynik.blysk = wynik.strzal ? this.zmierz(wynik.strzal) : null;
+    const od = this.wyk.blysk ? this.wyk.blysk.od : k.t;       // w czasie blysku trzymamy tez obraz sprzed niego
+    while (this.zapas.length > 1 && (this.zapas[0].t < od - PRZED || this.zapas.length > NAJWIECEJ)) this.wolne.push(this.zapas.shift().rgba);
+    return wynik;
+  }
+
+  zmierz(q) {
+    const w = { t0: q.od, t1: q.do, x: null, y: null, kody: 0, blad_kodow: null, klatek: q.n, sila: q.max, px: q.p, slad: [] }, W = this.wyk.W, p = this.zapas.findIndex(k => k.t >= q.od - 1e-6), wzor = this.zapas[p];
+    if (!wzor) return w;
+    const n = wzor.W * wzor.H, g = new Uint8Array(n);
+    for (let i = 0; i < n; i++) g[i] = wzor.rgba[4 * i + 1];
+    const ile = [{}, {}];
+    let T = _Kody.znajdzTarcze(g, wzor.W, wzor.H, ile[0]), gdzie = q.p, skad = wzor;
+    if (!T) {                                                  // jak na stronie: gdy w klatce blysku nie widac kodow, biezaca klatka i miejsce, w ktorym kropka bylaby teraz
+      skad = this.zapas[this.zapas.length - 1];
+      for (let i = 0; i < n; i++) g[i] = skad.rgba[4 * i + 1];
+      T = _Kody.znajdzTarcze(g, wzor.W, wzor.H, ile[1]); gdzie = q.teraz;
+      if (!T) { w.kody = Math.min(2, Math.max(ile[0].ile || 0, ile[1].ile || 0)); return w; }      // bez tarczy: ile kodow widac (najwyzej 2: z 3 i wiecej, ktore nie daja tarczy, polozenia tez nie ma)
+    }
+    [w.x, w.y] = T.mm((gdzie.x + .5) / W, (gdzie.y + .5) / W);
+    w.kody = T.ile; w.blad_kodow = T.blad;
+    w.slad = this.slad(q, T, skad, w);
+    return w;
+  }
+
+  /* Polozenie z kazdej klatki blysku, takze ze slabszej pierwszej i ostatniej. Tlo: te same miejsca tuz przed blyskiem. */
+  slad(q, T, skad, w) {
+    const kody = new _Kody.SledzKody({ co: Infinity }), z = this.zapas, pol = new Map(), nr = z.indexOf(skad), odstep = 1.5 * this.odstep();
+    const przed = z.map((k, i) => i).filter(i => z[i].t < q.od - odstep).slice(-5), w_czasie = z.map((k, i) => i).filter(i => z[i].t >= q.od - odstep && z[i].t <= q.do + odstep), potrzebne = [...przed, ...w_czasie];
+    kody.ustaw(T);
+    for (const lista of [potrzebne.filter(i => i >= nr), potrzebne.filter(i => i < nr).reverse()]) { kody.o = T.o; for (const i of lista) { const p = kody.klatka(z[i]); if (p && p.ile > 2) pol.set(i, p); if (!kody.o) break; } }
+    const R = 45, s = { x0: Math.round(w.x) - R, y0: Math.round(w.y) - R, nx: 2 * R, ny: 2 * R }, tlo = new _Kropka.Tlo(s), r = new Float32Array(tlo.n), g = new Float32Array(tlo.n);
+    for (const i of przed) if (pol.has(i)) { _Kropka.wyprostuj(z[i], pol.get(i).o, s, r, g); tlo.dodaj(r, g); }
+    if (!tlo.zdj.length) return [];
+    const sz = new _Kropka.Szukacz(tlo.gotowe()), wy = [];
+    let max = 0;
+    for (const i of w_czasie) {
+      if (!pol.has(i)) continue;
+      const k = z[i];
+      _Kropka.wyprostuj(k, pol.get(i).o, s, r, g);
+      const b = sz.szukaj(r, g, undefined, 8);
+      if (b) { wy.push([k.t - q.od, b.x, b.y, b.sila]); max = Math.max(max, b.sila); }
+    }
+    return wy.filter(v => v[3] > .12 * max);
+  }
+
+  odstep() { const t = this.zapas.map(k => k.t), d = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b); return d[d.length >> 1] || .017; }
+}
+
+return { DLUGI_BOK, MAX_BLYSK, Wykrywacz, Blyski, zmniejsz };
+})();
+if (typeof module !== "undefined") module.exports = Wykrywanie;
+
+/* ===== app/slad.js ===== */
+"use strict";
+/* Ocena sladu kropki: czy tuz przed strzalem bron szarpnela, w ktora strone i o ile, jak dlugo trwalo celowanie i kiedy chwianie rosnie.
+   Slad: [[t, x, y, sila]...], sekundy i mm od srodka tarczy, x w prawo, y w DOL. Bez elementow strony. Progi: skad sie wziely, opisuje README.md. */
+const Slad = (() => {
+const KROK = .005;                                             // [s] slad jest przeliczany na rowne odstepy
+const DZIURA = .07;                                            // [s] przez wieksza dziure nie zgadujemy
+const DLUGOSCI = [.05, .08, .12, .16];                         // [s] w takich odcinkach mierzymy przesuniecie
+const PRZED = .25, PO = .06;                                   // [s] szarpniecie musi sie zmiescic od PRZED przed strzalem do PO po nim
+const PROG = 4.3;                                                // tyle razy wieksze od zwyklego chwiania tego strzelca (odchylenie na jedna os)
+const PROG_BEZ_DZWIEKU = 5.5;                                    // chwila zgadnieta ze sladu: szukamy najwiekszego ruchu w calym celowaniu, wiec prog jest wyzszy
+const MIN_MM = 2.5;                                            // mniejszego ruchu nie nazywamy szarpnieciem
+const GRANICA_BLYSKU = 3;                                      // [mm] mniejszy ruch w czasie blysku moze byc zwyklym drzeniem reki
+const NIE_WIEM = "nie wiadomo";
+
+/* Kierunek slowami, tak samo jak kierunek() w tarcze_laser/historia.py. */
+function kierunek(x, y) {
+  const r = Math.hypot(x, y), c = [];
+  if (Math.abs(x) > .38 * r) c.push(x > 0 ? "prawo" : "lewo");
+  if (Math.abs(y) > .38 * r) c.push(y > 0 ? "dół" : "góra");
+  return c.join("-") || "środek";
+}
+
+/* Rowne odstepy, NaN w dziurach. */
+function wyrownaj(slad) {
+  const s = slad.filter(p => p && p.slice(0, 3).every(Number.isFinite)).sort((a, b) => a[0] - b[0]);
+  if (s.length < 2) return null;
+  const t0 = s[0][0], n = Math.floor((s[s.length - 1][0] - t0) / KROK) + 1, x = new Float64Array(n).fill(NaN), y = new Float64Array(n).fill(NaN);
+  for (let i = 0, k = 0; i < n; i++) {
+    const t = t0 + i * KROK;
+    while (k < s.length - 2 && s[k + 1][0] < t) k++;
+    const [a, b] = [s[k], s[k + 1]], d = b[0] - a[0];
+    if (d > DZIURA && t > a[0] && t < b[0]) continue;
+    const w = d > 0 ? Math.max(0, Math.min(1, (t - a[0]) / d)) : 0;
+    x[i] = a[1] + w * (b[1] - a[1]); y[i] = a[2] + w * (b[2] - a[2]);
+  }
+  return { t0, n, x, y, nr: t => Math.round((t - t0) / KROK), t: i => t0 + i * KROK };
+}
+
+/* Odcinek celowania [a, b] wokol probki i: kropka jest blisko miejsca z okolicy i, bez dlugich dziur. Szybkie dojscie do tarczy i opuszczenie broni sa odciete,
+   bo liczone jako chwianie zawyzylyby je kilka razy. */
+function odcinek(r, i, daleko = 40) {
+  const w = [[], []];
+  for (let k = Math.max(0, i - 200); k <= Math.min(r.n - 1, i); k++) if (r.x[k] === r.x[k]) { w[0].push(r.x[k]); w[1].push(r.y[k]); }
+  if (!w[0].length) return [i, i];
+  const [mx, my] = w.map(t => t.sort((a, b) => a - b)[t.length >> 1]);
+  const idz = krok => {
+    let ost = i, brak = 0;
+    for (let k = i; k >= 0 && k < r.n; k += krok) {
+      if (r.x[k] !== r.x[k]) { if (++brak * KROK > .3) break; continue; }
+      if (Math.hypot(r.x[k] - mx, r.y[k] - my) > daleko) break;
+      ost = k; brak = 0;
+    }
+    return ost;
+  };
+  let a = idz(-1), b = idz(1);
+  const k = Math.round(.05 / KROK), ruch = [], d = e => Math.hypot(r.x[e] - r.x[e - k], r.y[e] - r.y[e - k]);
+  for (let e = a + k; e <= b; e++) { const v = d(e); if (v === v) ruch.push(v); }
+  if (!ruch.length) return [a, b];
+  const szybko = Math.max(1, 4 * ruch.sort((p, q) => p - q)[ruch.length >> 1]), brzeg = Math.round(.4 / KROK);
+  for (let e = Math.min(b, a + brzeg); e >= a + k; e--) if (d(e) > szybko) { a = e; break; }           // ostatni szybki ruch na poczatku
+  for (let e = Math.max(a + k, i + Math.round(PO / KROK) + k, b - brzeg); e <= b; e++) if (d(e) > szybko) { b = e - k; break; }
+  return [a, b];
+}
+
+/* Zwykle przesuniecie w odcinku dlugosci L: odchylenie na os z chwil od a do b, z pominieciem [c, d]. */
+function zwykle(r, L, a, b, c = 1, d = 0) {
+  const k = Math.round(L / KROK);
+  let s = 0, n = 0;
+  for (let i = a + k; i <= b; i++) { if (i >= c && i - k <= d) continue; const q = (r.x[i] - r.x[i - k]) ** 2 + (r.y[i] - r.y[i - k]) ** 2; if (q === q) { s += q; n++; } }
+  return n * KROK < .7 ? null : Math.sqrt(s / n / 2);
+}
+
+/* Najwiekszy ruch w oknie wokol probki i, w porownaniu ze zwyklym chwianiem (sigma dla kazdej dlugosci). */
+function najwiekszy(r, sigma, i, przed = PRZED, po = PO) {
+  const a = Math.max(0, i - Math.round(przed / KROK)), b = Math.min(r.n - 1, i + Math.round(po / KROK));
+  let naj = null;
+  DLUGOSCI.forEach((L, j) => {
+    const k = Math.round(L / KROK), sg = Math.max(sigma[j], .15);
+    for (let e = a + k; e <= b; e++) { const dx = r.x[e] - r.x[e - k], dy = r.y[e] - r.y[e - k], z = Math.hypot(dx, dy) / sg; if (z > (naj ? naj.z : 0)) naj = { z, dx, dy, od: e - k, do: e, sg }; }
+  });
+  return naj;
+}
+
+/* Najdluzszy odcinek celowania w calym sladzie. */
+function najdluzszy(r) {
+  let naj = [0, 0];
+  for (let i = 0; i < r.n; i += 100) if (r.x[i] === r.x[i] && (i < naj[0] || i > naj[1])) { const o = odcinek(r, i); if (o[1] - o[0] > naj[1] - naj[0]) naj = o; }
+  return naj;
+}
+
+/* Chwila strzalu, gdy nie slychac spustu: jeden ruch wyraznie wiekszy od wszystkich innych. Spokojnego strzalu w samym sladzie nie widac, wiec wtedy t = null. */
+function chwilaZeSladu(slad, { prog = PROG_BEZ_DZWIEKU } = {}) {
+  const nie = powod => ({ t: null, zrodlo: "slad", pewnosc: 0, powod }), r = wyrownaj(slad);
+  if (!r || r.n * KROK < 1.2) return nie("za krótki ślad");
+  const z = Math.round(.15 / KROK), [p, q] = najdluzszy(r), pocz = p + z, kon = q - z;        // z zapasem: dojscie do tarczy i opuszczanie broni zaczynaja sie powoli
+  let naj = null;
+  const licz = (c, d) => {
+    const sigma = DLUGOSCI.map(L => zwykle(r, L, pocz, kon, c, d));
+    if (sigma.some(v => v === null)) return null;
+    let q = null;
+    DLUGOSCI.forEach((L, j) => { const k = Math.round(L / KROK); for (let e = pocz + k; e <= kon; e++) { const z = Math.hypot(r.x[e] - r.x[e - k], r.y[e] - r.y[e - k]) / Math.max(sigma[j], .15); if (z > (q ? q.z : 0)) q = { z, mm: z * Math.max(sigma[j], .15), i: e - (k >> 1), od: e - k, do: e }; } });
+    return { q, sigma };
+  };
+  for (let raz = 0; raz < 3; raz++) {                          // zwykle chwianie licz bez podejrzanego kawalka
+    const w = licz(...(naj ? [naj.i - 40, naj.i + 40] : []));
+    if (!w || !w.q) return nie("za krótki ślad");
+    naj = w.q; naj.sigma = w.sigma;
+  }
+  if (naj.z < prog || naj.mm < MIN_MM) return nie("w śladzie nie widać wyraźnego ruchu przy strzale");
+  let drugi = 0;
+  DLUGOSCI.forEach((L, j) => { const k = Math.round(L / KROK); for (let e = pocz + k; e <= kon; e++) if (e < naj.i - 60 || e - k > naj.i + 60) { const z = Math.hypot(r.x[e] - r.x[e - k], r.y[e] - r.y[e - k]) / Math.max(naj.sigma[j], .15); if (z > drugi) drugi = z; } });
+  if (drugi > .75 * naj.z) return nie("kilka podobnych ruchów, nie wiadomo, który to strzał");
+  return { t: r.t(naj.i), zrodlo: "slad", pewnosc: Math.min(1, naj.z / prog - .5), powod: null };
+}
+
+/* Glowna ocena. chwila: { t, zrodlo } z chwilaZDzwieku albo chwilaZeSladu (albo sama liczba sekund). */
+function ocen(slad, chwila) {
+  const c = typeof chwila === "number" ? { t: chwila, zrodlo: "mikrofon" } : chwila || { t: null, zrodlo: null }, wlasna = c.zrodlo === "slad";
+  const w = { szarpniecie: NIE_WIEM, mm: null, kierunek: null, mm_do_strzalu: null, ile_razy: null, celowanie_s: null, chwianie_mm: null, chwianie_rosnie_po_s: null, strzal_t: c.t, zrodlo_chwili: c.zrodlo, powod: null };
+  if (c.t === null || c.t === undefined) return { ...w, strzal_t: null, powod: c.powod || "nie wiadomo, kiedy padł strzał" };
+  const r = wyrownaj(slad), i = r && r.nr(c.t);
+  if (!r || i < 0 || i > r.n - 1 + Math.round(.02 / KROK)) return { ...w, powod: "brak śladu w chwili strzału" };
+  const [start] = odcinek(r, Math.min(i, r.n - 1)), koniec = i - Math.round(.3 / KROK);
+  w.celowanie_s = (i - start) * KROK;
+  const sigma = DLUGOSCI.map(L => zwykle(r, L, start, koniec));
+  if (sigma.some(v => v === null)) return { ...w, powod: "za krótkie celowanie, nie wiadomo, jakie jest zwykłe chwianie" };
+  Object.assign(w, chwianie(r, start, koniec));
+  let ma = 0, wszystkie = 0;                                   // czy w oknie strzalu slad jest prawie caly
+  for (let j = i - Math.round(PRZED / KROK); j <= i + Math.round(PO / KROK); j++) { wszystkie++; if (j >= 0 && j < r.n && r.x[j] === r.x[j]) ma++; }
+  const q = najwiekszy(r, sigma, i);
+  if (!q) return { ...w, powod: "brak śladu w chwili strzału" };
+  const mm = Math.hypot(q.dx, q.dy), prog = wlasna ? PROG_BEZ_DZWIEKU : PROG;
+  w.ile_razy = q.z;
+  if (q.z >= prog && mm >= MIN_MM) {
+    const k = Math.min(q.do, Math.max(q.od, i));
+    return { ...w, szarpniecie: "tak", mm, kierunek: kierunek(q.dx, q.dy), mm_do_strzalu: Math.hypot(r.x[k] - r.x[q.od], r.y[k] - r.y[q.od]) };
+  }
+  if (ma < .85 * wszystkie) return { ...w, powod: "w chwili strzału kropki nie było widać" };
+  return wlasna ? { ...w, powod: "bez dźwięku spustu spokojnego strzału nie da się potwierdzić" } : { ...w, szarpniecie: "nie", mm };
+}
+
+/* Jak szeroko chodzi kropka i od ktorej sekundy celowania wyraznie szerzej niz w najspokojniejszym momencie. */
+function chwianie(r, start, koniec) {
+  const okno = 300, skok = 50, poziomy = [];                   // okna 1,5 s co 0,25 s
+  for (let a = start; a + okno <= koniec; a += skok) {
+    let n = 0, sx = 0, sy = 0, s2 = 0;
+    for (let i = a; i < a + okno; i++) if (r.x[i] === r.x[i]) { n++; sx += r.x[i]; sy += r.y[i]; s2 += r.x[i] ** 2 + r.y[i] ** 2; }
+    const v = zwykle(r, .08, a, a + okno), rozrzut = n > .7 * okno ? Math.sqrt(Math.max(0, s2 / n - (sx / n) ** 2 - (sy / n) ** 2) / 2) : null;
+    poziomy.push(v === null || rozrzut === null ? null : { v, rozrzut });
+  }
+  const dobre = poziomy.filter(Boolean), w = { chwianie_mm: null, chwianie_rosnie_po_s: null };
+  if (!dobre.length) return w;
+  w.chwianie_mm = dobre.map(p => p.rozrzut).sort((a, b) => a - b)[dobre.length >> 1];
+  if (dobre.length < 10) return w;                             // ponizej ok. 4 s celowania nie ma czego porownac
+  const spokoj = dobre.map(p => p.v).sort((a, b) => a - b)[Math.floor(dobre.length * .2)];
+  let k = poziomy.length;
+  while (k > 0 && (!poziomy[k - 1] || poziomy[k - 1].v > ROSNIE * spokoj)) k--;
+  if (poziomy.length - k >= 4) w.chwianie_rosnie_po_s = (k * skok + okno / 2) * KROK;
+  return w;
+}
+const ROSNIE = 1.5;                                            // tyle razy szybciej niz w najspokojniejszych chwilach, bez przerwy do strzalu
+
+/* Chwila strzalu z mikrofonu. probki: Float32Array (jeden kanal), czestotliwosc w Hz. t liczone od pierwszej probki, po odjeciu drogi dzwieku.
+   Trzask spustu: skok wysokich tonow w ok. 1 ms i cisza po kilku ms; mowa i muzyka narastaja wolniej i trwaja dluzej. */
+function chwilaZDzwieku(probki, czestotliwosc, { odleglosc_m = 4.5, prog = 8 } = {}) {
+  const nie = powod => ({ t: null, zrodlo: "mikrofon", pewnosc: 0, powod }), k = Math.round(czestotliwosc / 1000), n = Math.floor(probki.length / k);
+  if (!(czestotliwosc >= 8000) || n < 200) return nie("za krótkie nagranie");
+  const e = new Float64Array(n), m = Math.max(1, Math.round(czestotliwosc / 12000)), p = j => j < 0 ? 0 : probki[j];
+  for (let i = 0, j = 0, v = 0; i < n; i++) { let s = 0; for (const d = j + k; j < d; j++) { v += p(j) - 2 * p(j - m) + p(j - 2 * m); s += v * v; } e[i] = s / k; }        // suma m probek minus suma m poprzednich: zostaja tony ok. 2-8 kHz, w ktorych slychac trzask
+  if (!e.some(v => v > 0)) return nie("mikrofon nic nie nagrał");
+  const tlo = new Float64Array(n), srednia = (a, b) => { let s = 0, m = 0; for (let i = Math.max(0, a); i < Math.min(n, b); i++) { s += e[i]; m++; } return m ? s / m : 0; };
+  for (let i = 0; i < n; i += 50) { const w = Array.from(e.subarray(Math.max(0, i - 200), Math.min(n, i + 250))).sort((a, b) => a - b), v = w[w.length >> 1]; tlo.fill(v + 1e-14, i, Math.min(n, i + 50)); }
+  const trzaski = [];
+  for (let i = 5; i < n - 5; i++) {
+    const s = e[i] / tlo[i];
+    if (s < prog || e[i] < e[i - 1] || e[i] < e[i + 1]) continue;
+    const przed = srednia(i - 15, i - 4), po = srednia(i + 25, i + 60);
+    if (przed > .15 * e[i] || po > .15 * e[i]) continue;       // narasta albo trwa: to nie trzask
+    let p = i; while (p > i - 4 && e[p - 1] > .15 * e[i]) p--;
+    const o = trzaski[trzaski.length - 1];
+    if (o && i - o.i < 40) { if (s > o.s) Object.assign(o, { i, s, p: Math.min(p, o.s > .3 * s ? o.p : p) }); } else trzaski.push({ i, s, p });
+  }
+  if (!trzaski.length) return nie("nie słychać spustu");
+  trzaski.sort((a, b) => b.s - a.s);
+  if (trzaski.length > 1 && trzaski[1].s > .4 * trzaski[0].s) return nie("kilka podobnych trzasków, nie wiadomo, który to spust");
+  return { t: (trzaski[0].p + .5) / 1000 - odleglosc_m / 343, zrodlo: "mikrofon", pewnosc: Math.min(1, Math.log10(trzaski[0].s / prog) + .5), powod: null };
+}
+
+/* Praca 9: ruch lufy w czasie blysku z polozen w 3-4 klatkach. Ponizej granicy "nie wiadomo": taki ruch robi tez zwykle drzenie reki. */
+function ruchBlysku(slad, { granica = GRANICA_BLYSKU } = {}) {
+  const s = (slad || []).filter(p => p.every(Number.isFinite)), w = { werdykt: NIE_WIEM, mm: null, kierunek: null };
+  if (s.length < 2) return w;
+  const n = s.length, st = s.reduce((a, p) => a + p[0], 0) / n, stt = s.reduce((a, p) => a + (p[0] - st) ** 2, 0);
+  if (!(stt > 0)) return w;
+  const czas = s[n - 1][0] - s[0][0], [dx, dy] = [1, 2].map(k => s.reduce((a, p) => a + (p[0] - st) * p[k], 0) / stt * czas), mm = Math.hypot(dx, dy);       // prosta przez wszystkie klatki
+  return mm < granica ? w : { werdykt: "tak", mm, kierunek: kierunek(dx, dy) };
+}
+
+return { kierunek, wyrownaj, ocen, chwilaZeSladu, chwilaZDzwieku, ruchBlysku, NIE_WIEM, GRANICA_BLYSKU, PROG, PROG_BEZ_DZWIEKU, MIN_MM };
+})();
+if (typeof module !== "undefined") module.exports = Slad;
+
+/* ===== app/zrodlo.js ===== */
+"use strict";
+/* Jedno wejscie klatek dla calej aplikacji: naKlatke({ rgba, W, H, t }), t w sekundach. Zrodlem jest aparat, plik filmu albo gotowa tablica (testy).
+   Obraz nie wychodzi poza telefon: nic tu niczego nie zapisuje ani nie wysyla. */
+const Zrodlo = (() => {
+const NAJDLUZSZY_BOK = 1280;                                   // wiekszy obraz tylko spowalnia, dokladnosci nie poprawia
+
+/* Klatki z elementu <video>. czas(teraz, meta) podaje t. Zwraca { stop }. */
+function zWideo(video, naKlatke, czas) {
+  const plotno = document.createElement("canvas"), g = plotno.getContext("2d", { willReadFrequently: true }), rvfc = !!video.requestVideoFrameCallback;
+  let dziala = true, ostatni = -1;
+  const nastepna = () => { if (rvfc) video.requestVideoFrameCallback(krok); else requestAnimationFrame(krok); };
+  const krok = (teraz, meta) => {
+    if (!dziala) return;
+    nastepna();                                                // najpierw zamowienie, zeby dlugie liczenie nie zgubilo klatki
+    if (!video.videoWidth || (!rvfc && video.currentTime === ostatni)) return;            // bez rVFC ta sama klatka przychodzi kilka razy
+    ostatni = video.currentTime;
+    const s = Math.min(1, NAJDLUZSZY_BOK / Math.max(video.videoWidth, video.videoHeight)), W = Math.round(video.videoWidth * s), H = Math.round(video.videoHeight * s);
+    if (plotno.width !== W || plotno.height !== H) { plotno.width = W; plotno.height = H; }
+    g.drawImage(video, 0, 0, W, H);
+    naKlatke({ rgba: g.getImageData(0, 0, W, H).data, W, H, t: czas(teraz, meta || null) });
+  };
+  nastepna();
+  return { stop() { dziala = false; }, rvfc };
+}
+
+/* Zegar aparatu: chwila zrobienia klatki na osi performance.now()/1000, zeby pasowala do dzwieku. captureTime jest najlepszy; mediaTime idzie rowno,
+   wiec wystarczy raz zmierzyc przesuniecie (i jeszcze raz, gdy strumien ruszy od nowa); na koncu zostaje chwila wywolania. */
+function zegarAparatu() {
+  let przes = null, ost = null, zrodlo = "wywołanie";
+  const czas = (teraz, meta) => {
+    const t = teraz / 1000;
+    if (meta && meta.captureTime > 0) { zrodlo = "captureTime"; return meta.captureTime / 1000; }
+    if (meta && meta.mediaTime > 0 && meta.mediaTime !== ost) {
+      ost = meta.mediaTime; zrodlo = "mediaTime";
+      if (przes === null || Math.abs(t - przes - ost) > .25) przes = t - ost;
+      return ost + przes;
+    }
+    return t;
+  };
+  return { czas, get zrodlo() { return zrodlo; } };
+}
+
+const BLEDY = {
+  NotAllowedError: "Brak zgody na aparat. W Safari stuknij ikonę po lewej stronie adresu, wybierz ustawienia witryny i zezwól na aparat.",
+  NotFoundError: "Nie znaleziono aparatu.", NotReadableError: "Aparat jest zajęty przez inną aplikację. Zamknij ją i spróbuj jeszcze raz.",
+  OverconstrainedError: "Aparat nie daje obrazu w wymaganej jakości.", AbortError: "Włączanie aparatu zostało przerwane. Spróbuj jeszcze raz.",
+  SecurityError: "Przeglądarka nie pozwala tej stronie użyć aparatu. Otwórz ją z adresu zaczynającego się od https.",
+  NotSupportedError: "Przeglądarka nie pozwala tej stronie użyć aparatu. Otwórz ją w Safari z adresu zaczynającego się od https.",
+  TypeError: "Przeglądarka nie pozwala tej stronie użyć aparatu. Otwórz ją w Safari z adresu zaczynającego się od https." };
+/* Błąd aparatu po polsku; angielska nazwa błędu przeglądarki najwyżej w nawiasie, do zgłoszenia. */
+const bladAparatu = e => BLEDY[e && e.name] || `Nie mogę włączyć aparatu (błąd przeglądarki: ${e && e.name || "nieznany"}). Odśwież stronę i spróbuj jeszcze raz.`;
+
+const BEZ_OBRAZU_S = 2, NA_PIERWSZY_S = 5;                    // [s] tyle bez nowej klatki to awaria aparatu; na pierwsza klatke czekamy dluzej
+
+/* Aparat z tylu telefonu, 720p i 60 klatek (hd: 1080p). video: element <video playsinline muted>. Rzuca Error z trescia po polsku.
+   naAwarie(tekst): aparat przestal dawac obraz (koniec sciezki obrazu albo od BEZ_OBRAZU_S s zadnej klatki, gdy strona jest widoczna); raz na wlaczenie.
+   Zwraca { stop, strumien, zegar: skad pochodzi t }. */
+async function zAparatu({ video, naKlatke, hd = false, naAwarie = () => {} }) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Ta przeglądarka nie daje dostępu do aparatu. Otwórz stronę w Safari, z adresu zaczynającego się od https.");
+  let strumien;
+  try {
+    strumien = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: hd ? 1920 : 1280 }, height: { ideal: hd ? 1080 : 720 }, frameRate: { ideal: 60 } } });
+  } catch (e) { throw new Error(bladAparatu(e)); }
+  video.srcObject = strumien;
+  await video.play().catch(() => {});
+  const zegar = zegarAparatu(), sciezka = strumien.getVideoTracks()[0];
+  let ost = performance.now(), byla = false, dziala = true;
+  const awaria = tekst => { if (!dziala) return; dziala = false; clearInterval(straz); naAwarie(tekst); };
+  const w = zWideo(video, k => { byla = true; if (dziala) naKlatke(k); ost = performance.now(); }, zegar.czas);     // po liczeniu: długie liczenie klatki (np. po błysku) to nie brak obrazu
+  const straz = setInterval(() => {                           // strona w tle nie dostaje klatek: to nie awaria
+    if (typeof document !== "undefined" && document.hidden) { ost = performance.now(); return; }
+    if (!sciezka || sciezka.readyState === "ended") awaria("Aparat przestał dawać obraz: wyłączył się albo zajęła go inna aplikacja.");
+    else if (performance.now() - ost > 1000 * (byla ? BEZ_OBRAZU_S : NA_PIERWSZY_S)) awaria(`Od ${byla ? BEZ_OBRAZU_S : NA_PIERWSZY_S} s nie ma nowego obrazu z aparatu.`);
+  }, 500);
+  if (sciezka) sciezka.addEventListener("ended", () => awaria("Aparat przestał dawać obraz: wyłączył się albo zajęła go inna aplikacja."));
+  return { strumien, get zegar() { return zegar.zrodlo; }, get dziala() { return dziala; },
+    stop() { dziala = false; clearInterval(straz); w.stop(); strumien.getTracks().forEach(t => t.stop()); video.srcObject = null; } };
+}
+
+/* Film z pliku (File, Blob albo adres). t to czas filmu. tempo < 1 zwalnia odtwarzanie, gdy telefon nie nadaza. Obietnica konczy sie razem z filmem. */
+function zPliku({ video, plik, naKlatke, tempo = 1 }) {
+  return new Promise((ok, zle) => {
+    const adres = typeof plik === "string" ? plik : URL.createObjectURL(plik);
+    let w = null;
+    const koniec = (f, v) => { if (w) w.stop(); if (adres !== plik) URL.revokeObjectURL(adres); f(v); };
+    video.onended = () => koniec(ok);
+    video.onerror = () => koniec(zle, new Error("Nie da się otworzyć tego filmu."));
+    video.muted = true; video.srcObject = null; video.src = adres; video.playbackRate = video.defaultPlaybackRate = tempo;
+    w = zWideo(video, naKlatke, (teraz, meta) => meta ? meta.mediaTime : video.currentTime);
+    video.play().catch(e => koniec(zle, e));
+  });
+}
+
+/* Gotowe klatki: tablica albo dowolny ciag { rgba, W, H, t }. */
+function zTablicy(klatki, naKlatke) { let n = 0; for (const k of klatki) { naKlatke(k); n++; } return n; }
+
+return { zAparatu, zPliku, zTablicy, zWideo, zegarAparatu, bladAparatu, BEZ_OBRAZU_S };
+})();
+if (typeof module !== "undefined") module.exports = Zrodlo;
+
+/* ===== app/licz.js ===== */
+/* Liczby serii i sesji lasera. Bliźniak części 1 pliku tarcze_laser/liczenie.py: te same nazwy pól i te same wyniki
+   (pilnuje tego tests/test_laser_app_liczenie.py). Położenia w mm od środka tarczy, x w prawo, y w dół. Bez elementów strony. */
+"use strict";
+const Licz = (() => {
+  const SCHEMAT = "laser-1.1", EGZAMIN_M = 25, KOLO_MM = 150, OTWOR_MM = 5.6;   // koło egzaminu i otwór .22 na 25 m
+  const KLATKI_MIN = 15;                                  // [kl./s] mniej przeliczanych klatek: błysk 60 ms może wypaść między klatkami (pomiar w README.md)
+  const SERIA = 5, W_KOLE = 4, MIN_KODOW = 3;             // z mniej niż trzech kodów w rogach położenie byłoby zgadywane
+  const TOL = 1e-6, REMIS = 1e-9;                         // koło równe limitowi jest zaliczone; przy remisie wygrywa wcześniejszy strzał
+
+  const liczba = v => typeof v === "number" && Number.isFinite(v);
+  const calkowita = (v, od = 1) => liczba(v) && v === Math.floor(v) && v >= od;
+  const oddany = s => !s.skreslony;
+  const dzien = id => { const [r, m, d] = [0, 5, 8].map((a, i) => +id.slice(a, a + (i ? 2 : 4))), t = new Date(Date.UTC(r, m - 1, d));      // czy 2026_12_28 to prawdziwy dzień
+    return r >= 1 && t.getUTCFullYear() === r && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
+  const liczySie = s => oddany(s) && liczba(s.kody) && s.kody >= MIN_KODOW && liczba(s.x) && liczba(s.y);
+  const odl = (ax, ay, bx, by) => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+  const suma = t => t.reduce((a, b) => a + b, 0);
+
+  /* Dokładnie 5 oddanych strzałów i każdy ma pewne położenie. */
+  function pelna(seria) {
+    const s = seria.strzaly.filter(oddany);
+    return s.length === SERIA && s.every(liczySie);
+  }
+
+  const mediana = t => { const s = [...t].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+
+  /* Położenie strzału z błysku: mediana położeń z każdej klatki błysku (blysk.slad: [t, x, y, siła]), a gdy śladu nie ma, x, y wykrywacza.
+     Mocny laser na czerwonym polu ma biały środek: wykrywacz widzi wtedy sam pierścień i myli się do 6,4 mm, a mediana śladu do 0,27 mm. */
+  function polozenieBlysku(blysk) {
+    const s = (blysk && Array.isArray(blysk.slad) ? blysk.slad : []).filter(q => Array.isArray(q) && q.length >= 3 && liczba(q[1]) && liczba(q[2]));
+    if (s.length) return { x: mediana(s.map(q => q[1])), y: mediana(s.map(q => q[2])), zrodlo: "slad" };
+    return blysk && liczba(blysk.x) && liczba(blysk.y) ? { x: blysk.x, y: blysk.y, zrodlo: "blysk" } : null;
+  }
+
+  /* Strzał laser-1.1 z błysku (wynik Wykrywanie.Blyski): położenie z polozenieBlysku, kody z błysku, w `blysk` czas trwania, ślad klatek
+     i skąd wzięto położenie (zrodlo_polozenia: "slad", "blysk" albo null). pola: nr (obowiązkowy), t (domyślnie początek błysku),
+     celowanie_s, ruch (praca 9), slad (praca 8). Bez kodów położenie jest null, a strzał się nie liczy. */
+  function strzalZBlysku(blysk, { nr, t = null, celowanie_s = null, ruch = null, slad = null } = {}) {
+    const b = blysk || {}, p = polozenieBlysku(blysk);
+    return { nr, t: t ?? (liczba(b.t0) ? b.t0 : null), x: p ? p.x : null, y: p ? p.y : null, kody: liczba(b.kody) ? b.kody : 0, celowanie_s,
+      blysk: { trwa_s: liczba(b.t0) && liczba(b.t1) ? b.t1 - b.t0 : null, slad: Array.isArray(b.slad) ? b.slad : [],
+        ruch: ruch ?? { werdykt: "nie wiadomo", mm: null, kierunek: null }, zrodlo_polozenia: p ? p.zrodlo : null },
+      slad };
+  }
+
+  function opisane(a, b, c) {                             // koło przez trzy punkty; null, gdy leżą na prostej
+    const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+    if (Math.abs(d) < 1e-9) return null;
+    const A = a[0] * a[0] + a[1] * a[1], B = b[0] * b[0] + b[1] * b[1], C = c[0] * c[0] + c[1] * c[1];
+    return [(A * (b[1] - c[1]) + B * (c[1] - a[1]) + C * (a[1] - b[1])) / d, (A * (c[0] - b[0]) + B * (a[0] - c[0]) + C * (b[0] - a[0])) / d];
+  }
+
+  /* Najmniejsze koło zawierające środki wszystkich punktów (do 10): sprawdza koła na każdej parze i każdej trójce. */
+  function kolo(p) {
+    if (!p.length) return null;
+    if (p.length === 1) return { x: p[0][0], y: p[0][1], srednica: 0 };
+    const q = p.map(v => [v[0] * 1000, v[1] * 1000]), n = q.length;   // mikrometry: zapas 1e-6 to wtedy 1e-9 mm
+    let naj = null;
+    const sprobuj = (s, i) => {
+      if (!s) return;
+      const r = odl(q[i][0], q[i][1], s[0], s[1]);
+      if ((!naj || r < naj[2]) && q.every(v => odl(v[0], v[1], s[0], s[1]) <= r + 1e-6)) naj = [s[0], s[1], r];
+    };
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) sprobuj([(q[i][0] + q[j][0]) / 2, (q[i][1] + q[j][1]) / 2], i);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) sprobuj(opisane(q[i], q[j], q[k]), i);
+    const x = naj[0] / 1000, y = naj[1] / 1000;
+    return { x, y, srednica: 2 * Math.max(...p.map(v => odl(v[0], v[1], x, y))) };
+  }
+
+  function wybory(m, n, od = 0) {                         // wszystkie wybory n z m, po kolei
+    if (!n) return [[]];
+    const w = [];
+    for (let i = od; i <= m - n; i++) for (const r of wybory(m, n - 1, i + 1)) w.push([i, ...r]);
+    return w;
+  }
+
+  /* Najmniejsze koło na n wybranych punktach. */
+  function koloN(p, n) {
+    if (n < 1 || p.length < n) return null;
+    let naj = null;
+    for (const w of wybory(p.length, n)) {
+      const k = kolo(w.map(i => p[i]));
+      if (!naj || k.srednica < naj.srednica - REMIS) naj = { ...k, indeksy: w };
+    }
+    return naj;
+  }
+
+  const na25mCm = (mm, odleglosc) => mm * EGZAMIN_M / odleglosc / 10;
+
+  /* Czy 4 z 5 mieści się w kole egzaminu: same środki i całe przestrzeliny .22 (otwór dodany po przeliczeniu na 25 m). */
+  function zaliczone(kolo4, odleglosc) {
+    const d = kolo4 * EGZAMIN_M / odleglosc;
+    return { srodki: d <= KOLO_MM + TOL, cale: d + OTWOR_MM <= KOLO_MM + TOL };
+  }
+
+  const srodek = p => p.length ? [suma(p.map(q => q[0])) / p.length, suma(p.map(q => q[1])) / p.length] : null;
+
+  /* Rozrzut w jednej osi: pierwiastek z (suma kwadratów odległości od środka własnej serii / (2 * (strzały - serie))). */
+  function rozrzut(serie) {
+    let s = 0, stopnie = 0;
+    for (const p of serie) if (p.length > 1) {
+      const [x, y] = srodek(p);
+      s += suma(p.map(q => (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y)));
+      stopnie += p.length - 1;
+    }
+    return stopnie ? Math.sqrt(s / (2 * stopnie)) : null;
+  }
+
+  function kierunek(x, y) {
+    const r = Math.sqrt(x * x + y * y), c = [];
+    if (Math.abs(x) > .38 * r) c.push(x > 0 ? "prawo" : "lewo");
+    if (Math.abs(y) > .38 * r) c.push(y > 0 ? "dół" : "góra");
+    return c.join("-") || "środek";
+  }
+
+  /* Strzał najdalszy od środka pozostałych. odstaje_mm: o tyle mniejsze byłoby koło na wszystkich strzałach bez niego. */
+  function najdalszy(p) {
+    if (p.length < 3) return null;
+    const bez = i => p.filter((_, j) => j !== i);
+    let naj = null;
+    p.forEach(([x, y], i) => {
+      const s = srodek(bez(i)), d = odl(x, y, s[0], s[1]);
+      if (!naj || d > naj.od_pozostalych_mm + REMIS) naj = { indeks: i, od_pozostalych_mm: d, kierunek: kierunek(x - s[0], y - s[1]) };
+    });
+    return { ...naj, odstaje_mm: kolo(p).srednica - kolo(bez(naj.indeks)).srednica };
+  }
+
+  const punkty = seria => seria.strzaly.filter(liczySie).map(q => [q.x, q.y]);
+
+  /* Wszystkie liczby jednej serii. Zaliczenie i koła egzaminu tylko dla pełnej serii, reszta z tylu strzałów, ile jest. */
+  function policzSerie(seria, odleglosc) {
+    const s = seria.strzaly.filter(liczySie), p = punkty(seria), ok = pelna(seria), n = najdalszy(p);
+    const k4 = ok ? koloN(p, W_KOLE) : null, k5 = ok ? kolo(p) : null;
+    return { nr: seria.nr ?? null, oddane: seria.strzaly.filter(oddany).length, wazne: p.length, pelna: ok, srodek: srodek(p),
+      kolo4_mm: ok ? k4.srednica : null, kolo5_mm: ok ? k5.srednica : null,
+      kolo4: ok ? { x: k4.x, y: k4.y, nr: k4.indeksy.map(i => s[i].nr) } : null,
+      kolo4_25_cm: ok ? na25mCm(k4.srednica, odleglosc) : null, kolo5_25_cm: ok ? na25mCm(k5.srednica, odleglosc) : null,
+      zaliczona: ok ? zaliczone(k4.srednica, odleglosc) : null, rozrzut_mm: rozrzut([p]),
+      najdalszy: n && { nr: s[n.indeks].nr, od_pozostalych_mm: n.od_pozostalych_mm, odstaje_mm: n.odstaje_mm, kierunek: n.kierunek } };
+  }
+
+  /* Liczby sesji. Rozrzut, środek i zaliczone tylko z pełnych serii, jak w panelu. */
+  function policzSesje(sesja) {
+    const o = sesja.odleglosc_m, serie = sesja.serie.map(s => policzSerie(s, o)), p = sesja.serie.filter(pelna).map(punkty), r = rozrzut(p);
+    const ile = w => serie.filter(s => s.pelna && s.zaliczona[w]).length;
+    return { serie, pelne: p.length, niepelne: serie.length - p.length, strzaly: suma(serie.map(s => s.wazne)), zaliczone: { srodki: ile("srodki"), cale: ile("cale") },
+      rozrzut_mm: r, rozrzut_25_cm: r === null ? null : na25mCm(r, o), srodek: srodek(p.flat()) };
+  }
+
+  /* Błędy w pliku laser-1.1, zdaniami dla człowieka. Pusta lista: plik dobry. */
+  function sprawdzSesje(s) {
+    if (!s || typeof s !== "object" || Array.isArray(s)) return ["To nie jest zapis sesji."];
+    if (s.schemat !== SCHEMAT) return [`Nieznany format: ${s.schemat ?? "brak"}. Ma być ${SCHEMAT}.`];
+    const b = [];
+    if (typeof s.id !== "string" || !/^[0-9]{4}_[0-9]{2}_[0-9]{2}(_[A-Za-z0-9_]+)?$/.test(s.id)) b.push("Nazwa sesji ma wyglądać jak 2026_12_28 albo 2026_12_28_2.");
+    else if (!dzien(s.id)) b.push(`Nazwa sesji zaczyna się od daty, której nie ma w kalendarzu: ${s.id.slice(0, 10)}.`);
+    if (typeof s.bron !== "string" || !s.bron.trim()) b.push("Brakuje nazwy broni.");
+    if (!liczba(s.odleglosc_m) || s.odleglosc_m <= 0) b.push("Odległość ma być liczbą metrów większą od zera.");
+    if (typeof s.utworzono !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}/.test(s.utworzono)) b.push("Brakuje daty i godziny utworzenia.");
+    if (typeof s.probna !== "boolean") b.push("Pole „probna” ma mieć wartość tak albo nie.");
+    if (s.proba !== null && s.proba !== undefined) b.push(...sprawdzProbe(s.proba));
+    if (!Array.isArray(s.serie)) return [...b, "Brakuje listy serii."];
+    const byly = new Set();
+    s.serie.forEach((r, i) => {
+      if (!r || typeof r !== "object" || !calkowita(r.nr) || !Array.isArray(r.strzaly)) return void b.push(`Seria ${i + 1} na liście: brakuje numeru albo listy strzałów.`);
+      if (byly.has(r.nr)) b.push(`Seria ${r.nr} jest w pliku dwa razy.`);
+      byly.add(r.nr);
+      if ((r.kl_na_s_min ?? null) !== null && !(liczba(r.kl_na_s_min) && r.kl_na_s_min >= 0)) b.push(`Seria ${r.nr}: najmniej klatek na sekundę ma być liczbą od zera w górę.`);
+      const numery = new Set();
+      r.strzaly.forEach((q, j) => {
+        if (!q || typeof q !== "object" || !calkowita(q.nr)) return void b.push(`Seria ${r.nr}, strzał ${j + 1} na liście: brakuje numeru.`);
+        const gdzie = `Seria ${r.nr}, strzał ${q.nr}`;
+        if (numery.has(q.nr)) b.push(`Seria ${r.nr}: strzał ${q.nr} jest w pliku dwa razy.`);
+        numery.add(q.nr);
+        if (!calkowita(q.kody, 0) || q.kody > 4) b.push(`${gdzie}: liczba widocznych kodów ma być od 0 do 4.`);
+        else if (!["x", "y"].every(k => liczba(q[k]) || q.kody < MIN_KODOW && (q[k] ?? null) === null)) b.push(`${gdzie}: położenie nie jest liczbą.`);
+        if (!liczba(q.t)) b.push(`${gdzie}: brakuje czasu strzału.`);
+        if ((q.celowanie_s ?? null) !== null && !liczba(q.celowanie_s)) b.push(`${gdzie}: czas celowania nie jest liczbą.`);
+      });
+    });
+    return b;
+  }
+
+  function sprawdzProbe(p) {
+    const s = p.sposoby, m = p.momenty;
+    if (!Array.isArray(s) || s.length !== 2 || !s.every(q => typeof q === "string" && q) || s[0] === s[1]) return ["Próba porównawcza musi mieć dwa różne sposoby."];
+    if (!Array.isArray(p.kolejnosc) || !p.kolejnosc.length || !p.kolejnosc.every(q => s.includes(q))) return ["Próba porównawcza: w kolejności jest sposób spoza pary."];
+    if (!Array.isArray(m) || m.length < 1 || m.length > 3 || !m.every(v => calkowita(v)) || m.some((v, i) => i && m[i - 1] >= v))
+      return ["Próba porównawcza: momenty sprawdzenia mają być rosnącą listą od 1 do 3 liczb."];
+    if (m[m.length - 1] > p.kolejnosc.length / 2)
+      return [`Próba porównawcza: ostatnie sprawdzenie (po ${m[m.length - 1]} seriach na sposób) jest za końcem próby (${Math.floor(p.kolejnosc.length / 2)} serii na sposób).`];
+    for (const [k, od] of [["od", 0], ["blok", 2]]) if ((p[k] ?? null) !== null && !calkowita(p[k], od)) return [`Próba porównawcza: pole „${k}” ma być liczbą całkowitą.`];
+    return [];
+  }
+
+  return { SCHEMAT, SERIA, MIN_KODOW, KLATKI_MIN, REMIS, TOL, liczba, oddany, liczySie, polozenieBlysku, strzalZBlysku, pelna, kolo, koloN, na25mCm, zaliczone, srodek, rozrzut, kierunek, najdalszy, policzSerie, policzSesje, sprawdzSesje };
+})();
+if (typeof module !== "undefined") module.exports = Licz;
+
+/* ===== app/zapis.js ===== */
+/* Pamięć telefonu (IndexedDB) oraz plik JSON w formacie laser-1.1. Bez elementów strony.
+   Każdy strzał to osobny wpis, zapisany na dysk od razu, więc zamknięcie strony ani uszkodzenie jednego wpisu nie zabiera reszty.
+
+   const z = await Zapis.otworz();
+   await z.nowaSesja({ id: Zapis.wolneId(new Date(), (await z.lista()).map(s => s.id)), bron: "TitanX", odleglosc_m: 5 });
+   await z.nowaSeria(id, { nr: 1, sposob: null, tryb: "strzaly" });
+   await z.dopiszStrzal(id, 1, strzal);            // gotowe dopiero po await: wtedy strzał jest na dysku
+   await z.dopiszBlysk(id, 1, wynik.blysk, { nr: 2 });   // strzał prosto z Wykrywanie.Blyski: położenie z mediany klatek błysku
+   const { sesja, uszkodzone } = await z.czytaj(id);
+   const tekst = await z.eksport(id);   await z.importuj(tekst); */
+"use strict";
+const Zapis = (() => {
+  const L = typeof require !== "undefined" ? require("./licz.js") : Licz;
+  const BAZA = "trening-laser", WERSJA = 1;               // nowa wersja: dopisz krok w `ulepsz`, starych kroków nie zmieniaj
+  const SKLEPY = ["sesje", "serie", "strzaly"];
+
+  class BladZapisu extends Error {}                       // treść dla człowieka
+
+  const dwie = n => String(n).padStart(2, "0");
+  const dzien = d => `${d.getFullYear()}_${dwie(d.getMonth() + 1)}_${dwie(d.getDate())}`;
+  const chwila = d => `${dzien(d).replaceAll("_", "-")}T${dwie(d.getHours())}:${dwie(d.getMinutes())}:${dwie(d.getSeconds())}`;
+
+  /* Nazwa nowej sesji z daty: 2026_12_28, a następna tego dnia 2026_12_28_2. */
+  function wolneId(data, zajete) {
+    const d = dzien(data);
+    if (!zajete.includes(d)) return d;
+    let i = 2;
+    while (zajete.includes(`${d}_${i}`)) i++;
+    return `${d}_${i}`;
+  }
+
+  /* Porządek nazw sesji: data, potem numer sesji dnia liczbowo (2026_12_28 = 1, _2, …, _9, _10); inny dopisek po numerach, tekstem. */
+  function kolejnosc(a, b) {
+    const k = id => { const m = /^(.{10})(?:_(.*))?$/.exec(String(id)) || [null, String(id), ""], d = m[2] ?? ""; return [m[1], d === "" ? 1 : /^[0-9]+$/.test(d) ? +d : Infinity, d]; };
+    const [x, y] = [k(a), k(b)];
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  }
+
+  /* Ta sama treść niezależnie od kolejności pól. */
+  const kanon = v => JSON.stringify(v, (_, w) => w && typeof w === "object" && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => a < b ? -1 : 1)) : w);
+
+  const bez = (o, k) => { const w = { ...o }; delete w[k]; return w; };
+  const szkielet = serie => ({ schemat: L.SCHEMAT, id: "2000_01_01", bron: "x", odleglosc_m: 5, utworzono: "2000-01-01T00:00", probna: false, proba: null, serie });
+  const bledySerii = r => L.sprawdzSesje(szkielet([r]));
+
+  /* Tekst z pliku -> sesja albo BladZapisu z opisem. */
+  function rozbierz(tekst) {
+    let s;
+    try { s = JSON.parse(tekst); } catch { throw new BladZapisu("Ten plik jest uszkodzony albo to nie jest zapis z aplikacji."); }
+    const b = L.sprawdzSesje(s);
+    if (b.length) throw new BladZapisu(`Nie wczytuję pliku. ${b.slice(0, 5).join(" ")}`);
+    return s;
+  }
+
+  /* Wpisy z bazy -> sesja. Zły wpis trafia do `uszkodzone`, reszta zostaje. Bez dobrego nagłówka (broń, odległość) sesja jest null. */
+  function zloz(naglowek, serie, strzaly) {
+    const uszkodzone = [], w = new Map();
+    for (const r of serie) {
+      const s = { ...bez(r || {}, "sesja"), strzaly: [] };
+      if (bledySerii(s).length) uszkodzone.push(r); else w.set(s.nr, s);
+    }
+    for (const q of strzaly) {
+      const nr = q?.seria, s = q?.dane;
+      if (bledySerii({ nr, strzaly: [s] }).length || s.nr !== q.nr) { uszkodzone.push(q); continue; }
+      if (!w.has(nr)) w.set(nr, { nr, sposob: null, tryb: "strzaly", strzaly: [] });       // opis serii przepadł, strzały są całe
+      w.get(nr).strzaly.push(s);
+    }
+    const lista = [...w.values()].sort((a, b) => a.nr - b.nr);
+    lista.forEach(s => s.strzaly.sort((a, b) => a.nr - b.nr));
+    const sesja = { ...naglowek, serie: lista };
+    if (!naglowek || L.sprawdzSesje({ ...naglowek, serie: [] }).length) { if (naglowek) uszkodzone.push(naglowek); return { sesja: null, uszkodzone, serie: lista }; }
+    return { sesja, uszkodzone, serie: lista };
+  }
+
+  function ulepsz(db, zWersji) {
+    if (zWersji < 1) {
+      db.createObjectStore("sesje", { keyPath: "id" });
+      db.createObjectStore("serie", { keyPath: ["sesja", "nr"] });
+      db.createObjectStore("strzaly", { keyPath: ["sesja", "seria", "nr"] });
+    }
+  }
+
+  const wynik = zadanie => new Promise((ok, zle) => { zadanie.onsuccess = () => ok(zadanie.result); zadanie.onerror = () => zle(zadanie.error); });
+  const tejSesji = id => IDBKeyRange.bound([id], [id, []]);        // w kluczach tablica jest zawsze za liczbą i tekstem
+
+  function poLudzku(e) {
+    if (e instanceof BladZapisu) return e;
+    const t = { QuotaExceededError: "W telefonie brakuje miejsca. Zwolnij trochę pamięci i spróbuj jeszcze raz.", ConstraintError: "Taki wpis już jest, nie nadpisuję go.",
+      VersionError: "Dane zapisała nowsza wersja aplikacji. Odśwież stronę." }[e?.name];
+    return Object.assign(new BladZapisu(t || `Nie udało się zapisać albo odczytać danych (${e?.name || "nieznany błąd"}).`), { cause: e });
+  }
+
+  class Pamiec {
+    constructor(nazwa) { this.nazwa = nazwa; this.db = null; }
+
+    polacz() {
+      return new Promise((ok, zle) => {
+        const z = indexedDB.open(this.nazwa, WERSJA);
+        z.onupgradeneeded = e => ulepsz(z.result, e.oldVersion);
+        z.onerror = () => zle(z.error);
+        z.onblocked = () => zle(new BladZapisu("Zamknij inne karty z tą aplikacją i spróbuj jeszcze raz."));
+        z.onsuccess = () => {
+          this.db = z.result;
+          this.db.onclose = () => { this.db = null; };                                      // telefon potrafi zerwać połączenie, gdy strona jest w tle
+          this.db.onversionchange = () => { this.db.close(); this.db = null; };
+          ok();
+        };
+      });
+    }
+
+    /* Wszystko z `praca` zapisuje się razem albo wcale. Kończy się dopiero wtedy, gdy dane są na dysku. */
+    async wykonaj(tryb, praca) {
+      try {
+        if (!this.db) await this.polacz();
+        let t;
+        try { t = this.db.transaction(SKLEPY, tryb, { durability: "strict" }); }
+        catch (e) {                                                                         // zerwane połączenie: otwórz na nowo, raz
+          if (e.name !== "InvalidStateError") throw e;
+          await this.polacz();
+          t = this.db.transaction(SKLEPY, tryb, { durability: "strict" });
+        }
+        const koniec = new Promise((ok, zle) => { t.oncomplete = ok; t.onabort = () => zle(t.error || new BladZapisu("Zapis został przerwany.")); });
+        koniec.catch(() => {});
+        let w;
+        try { w = await praca(...SKLEPY.map(s => t.objectStore(s))); }
+        catch (e) { try { t.abort(); } catch { /* już przerwana */ } throw e; }
+        await koniec;
+        return w;
+      } catch (e) { throw poLudzku(e); }
+    }
+
+    async nowaSesja(naglowek) {
+      const s = { schemat: L.SCHEMAT, utworzono: chwila(new Date()), probna: false, proba: null, ...bez(naglowek, "serie") }, b = L.sprawdzSesje({ ...s, serie: [] });
+      if (b.length) throw new BladZapisu(b.join(" "));
+      await this.wykonaj("readwrite", sesje => wynik(sesje.add(s)));
+      return s;
+    }
+
+    /* Poprawka opisu sesji, np. dopisanie próby porównawczej. */
+    async zmienSesje(id, zmiany) {
+      await this.wykonaj("readwrite", async sesje => {
+        const s = { ...await wynik(sesje.get(id)), ...bez(zmiany, "serie"), id }, b = L.sprawdzSesje({ ...s, serie: [] });
+        if (b.length) throw new BladZapisu(b.join(" "));
+        await wynik(sesje.put(s));
+      });
+    }
+
+    async nowaSeria(id, seria) {
+      const s = { sposob: null, tryb: "strzaly", ...bez(seria, "strzaly") }, b = bledySerii({ ...s, strzaly: [] });
+      if (b.length) throw new BladZapisu(b.join(" "));
+      await this.wykonaj("readwrite", async (sesje, serie) => {
+        if (!await wynik(sesje.getKey(id))) throw new BladZapisu(`Nie ma sesji ${id}.`);
+        await wynik(serie.add({ ...s, sesja: id }));
+      });
+    }
+
+    /* Poprawka opisu serii, np. najmniejsza liczba klatek na sekundę (`kl_na_s_min`). Strzałów nie rusza. */
+    async zmienSerie(id, nr, zmiany) {
+      await this.wykonaj("readwrite", async (_, serie) => {
+        const r = await wynik(serie.get([id, nr]));
+        if (!r) throw new BladZapisu(`W sesji ${id} nie ma serii ${nr}.`);
+        const s = { ...r, ...bez(bez(zmiany, "strzaly"), "sesja"), nr, sesja: id }, b = bledySerii({ ...bez(s, "sesja"), strzaly: [] });
+        if (b.length) throw new BladZapisu(b.join(" "));
+        await wynik(serie.put(s));
+      });
+    }
+
+    async dopiszStrzal(id, seria, strzal) { await this.strzal(id, seria, strzal, "add"); }
+
+    /* Strzał prosto z błysku (wynik Wykrywanie.Blyski): położenie z mediany klatek błysku, a bez śladu z x, y wykrywacza (Licz.strzalZBlysku).
+       pola: { nr, t, celowanie_s, ruch, slad }. Zwraca zapisany strzał. */
+    async dopiszBlysk(id, seria, blysk, pola) {
+      const s = L.strzalZBlysku(blysk, pola);
+      await this.dopiszStrzal(id, seria, s);
+      return s;
+    }
+
+    /* Ten sam strzał z poprawką, np. skreślony (pole `skreslony` z powodem) albo z oceną śladu. */
+    async zmienStrzal(id, seria, strzal) { await this.strzal(id, seria, strzal, "put"); }
+
+    async strzal(id, seria, strzal, jak) {
+      const b = bledySerii({ nr: seria, strzaly: [strzal] });
+      if (b.length) throw new BladZapisu(b.join(" "));
+      await this.wykonaj("readwrite", async (_, serie, strzaly) => {
+        if (!await wynik(serie.getKey([id, seria]))) throw new BladZapisu(`W sesji ${id} nie ma serii ${seria}.`);
+        if (jak === "put" && !await wynik(strzaly.getKey([id, seria, strzal.nr]))) throw new BladZapisu(`Nie ma strzału ${strzal.nr} w serii ${seria}.`);
+        await wynik(strzaly[jak]({ sesja: id, seria, nr: strzal.nr, dane: strzal }));
+      });
+    }
+
+    /* { sesja, uszkodzone }. Sesja jest null, gdy zepsuty jest sam nagłówek; `serie` zawiera wtedy to, co ocalało. */
+    async czytaj(id) {
+      const [n, r, q] = await this.wykonaj("readonly", (sesje, serie, strzaly) => Promise.all([wynik(sesje.get(id)), wynik(serie.getAll(tejSesji(id))), wynik(strzaly.getAll(tejSesji(id)))]));
+      if (!n && !r.length && !q.length) throw new BladZapisu(`Nie ma sesji ${id}.`);
+      return zloz(n, r, q);
+    }
+
+    /* Nagłówki sesji od najnowszej; `uszkodzona`, gdy nagłówka nie da się użyć. */
+    async lista() {
+      const s = await this.wykonaj("readonly", sesje => wynik(sesje.getAll()));
+      return s.map(n => ({ ...n, uszkodzona: L.sprawdzSesje({ ...n, serie: [] }).length > 0 })).sort((a, b) => kolejnosc(b.id, a.id));
+    }
+
+    async usun(id) { await this.wykonaj("readwrite", (...s) => this.kasuj(id, ...s)); }
+
+    kasuj(id, sesje, serie, strzaly) { return Promise.all([wynik(sesje.delete(id)), wynik(serie.delete(tejSesji(id))), wynik(strzaly.delete(tejSesji(id)))]); }
+
+    /* Tekst pliku <id>.json. Uszkodzone wpisy jadą obok w polu `uszkodzone`, żeby nic nie przepadło. */
+    async eksport(id) {
+      const { sesja, uszkodzone, serie } = await this.czytaj(id);
+      const s = sesja || { schemat: `${L.SCHEMAT}-uszkodzona`, id, serie };
+      return JSON.stringify(uszkodzone.length ? { ...s, uszkodzone } : s, null, 1) + "\n";
+    }
+
+    /* Plik -> pamięć telefonu. Zwraca "nowa", "bez zmian" albo "podmieniona"; inną sesję o tej samej nazwie podmienia tylko na życzenie. */
+    async importuj(tekst, { podmien = false } = {}) {
+      const s = rozbierz(tekst), jest = (await this.lista()).some(n => n.id === s.id);
+      if (jest && kanon(JSON.parse(await this.eksport(s.id))) === kanon(s)) return "bez zmian";
+      if (jest && !podmien) throw new BladZapisu(`Sesja ${s.id} już jest w telefonie i różni się od tej z pliku. Nic nie zmieniam.`);
+      await this.wykonaj("readwrite", async (sesje, serie, strzaly) => {
+        await this.kasuj(s.id, sesje, serie, strzaly);
+        const z = [wynik(sesje.add(bez(s, "serie")))];
+        for (const r of s.serie) {
+          z.push(wynik(serie.add({ ...bez(r, "strzaly"), sesja: s.id })));
+          for (const q of r.strzaly) z.push(wynik(strzaly.add({ sesja: s.id, seria: r.nr, nr: q.nr, dane: q })));
+        }
+        await Promise.all(z);
+      });
+      return jest ? "podmieniona" : "nowa";
+    }
+
+    zamknij() { this.db?.close(); this.db = null; }
+  }
+
+  async function otworz(nazwa = BAZA) {
+    if (typeof indexedDB === "undefined") throw new BladZapisu("Ta przeglądarka nie pozwala zapisywać danych. Wyłącz tryb prywatny.");
+    try { await navigator.storage?.persist?.(); } catch { /* prośba o niekasowanie danych; odmowa niczego nie psuje */ }
+    const p = new Pamiec(nazwa);
+    try { await p.polacz(); } catch (e) { throw poLudzku(e); }
+    return p;
+  }
+
+  return { BladZapisu, WERSJA, wolneId, kolejnosc, rozbierz, zloz, otworz };
+})();
+if (typeof module !== "undefined") module.exports = Zapis;
+
+/* ===== app/trening.js ===== */
+/* Przebieg treningu w telefonie: klatka -> błysk -> strzał w zapisie -> seria po 5 -> wynik serii. Bez elementów strony i bez własnego liczenia:
+   błyski daje Wykrywanie.Blyski, położenie i strzał Licz.strzalZBlysku, liczby serii Licz.policzSerie, pamięć Zapis.
+
+   const t = new Trening.Trening({ zapis, bron: "TitanX", odleglosc_m: 5, naZdarzenie: z => ... });
+   t.klatka({ rgba, W, H, t });         // każda klatka z aparatu, filmu albo testu
+   await t.zakoncz();                   // czeka, aż ostatni strzał będzie na dysku
+   await t.wznow(id);                   // zamiast nowej sesji: dalej przerwana sesja id (np. po przeładowaniu strony), z niepełną serią
+
+   Zdarzenia (naZdarzenie): { co: "strzal", strzal, liczony, seria, wazne, sesja }, { co: "seria", wynik, seria, sesja }, { co: "kody", ile, o }, { co: "blad", tekst },
+   { co: "sesja", id } (sesja założona albo wznowiona), { co: "klatki", na_s, slabo } (co 0,5 s: ile klatek przeliczono w ostatniej sekundzie).
+   Strzał bez co najmniej Licz.MIN_KODOW kodów w rogach nie wchodzi do serii: jest zapisany jako skreślony z powodem BEZ_KODOW.
+   Klatki liczone są po czasie klatki (k.t), więc klatka zgubiona przez aparat albo pominięta, bo telefon nie nadążał, też obniża wynik. Najmniejszą
+   wartość z czasu serii (od końca poprzedniej do końca tej) seria dostaje w zapisie jako kl_na_s_min; poniżej Licz.KLATKI_MIN błysk 60 ms może wypaść między klatkami. */
+"use strict";
+const Trening = (() => {
+  const _L = typeof Licz !== "undefined" ? Licz : require("./licz.js");
+  const _W = typeof Wykrywanie !== "undefined" ? Wykrywanie : require("./wykrywanie.js");
+  const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
+  const _Z = typeof Zapis !== "undefined" ? Zapis : (typeof require !== "undefined" ? require("./zapis.js") : null);
+  const BEZ_KODOW = "brak kodów";
+  const KODY_CO = .2, KODY_SZUKAJ_CO = 1, KLATKI_CO = .5;       // [s] licznik kodów na ekranie: co tyle sprawdzany; zgubione kody szukane od nowa najwyżej raz na sekundę (to trwa długo);
+                                                                // zdarzenie „klatki” co tyle
+  const nowaSeria = nr => ({ nr, strzaly: [], zapisana: false, klMin: null, klZapisane: null });
+  const liczone = r => r.strzaly.filter(_L.liczySie).length;       // [s] licznik kodów na ekranie: co tyle sprawdzany; zgubione kody szukane od nowa najwyżej raz na sekundę (to trwa długo)
+
+  class Trening {
+    constructor({ zapis, bron = "TitanX", odleglosc_m = 5, naZdarzenie = () => {}, teraz = () => new Date() }) {
+      Object.assign(this, { zapis, bron, odleglosc_m, naZdarzenie, teraz });
+      this.blyski = new _W.Blyski();
+      this.kody = new _K.SledzKody({ co: KODY_SZUKAJ_CO });
+      this.ostKody = -Infinity;
+      this.ileKodow = 0;
+      this.id = null;                            // sesja powstaje przy pierwszym błysku, więc samo włączenie aparatu nie zostawia pustej sesji
+      this.seria = nowaSeria(1);
+      this.wyniki = [];                          // wyniki zakończonych serii tej sesji
+      this.czasy = []; this.odKiedy = null; this.naS = null; this.ostKlatki = -Infinity;   // pomiar klatek na sekundę
+      this.kolejka = Promise.resolve();          // zapisy po kolei, w kolejności błysków
+    }
+
+    /* Jedna klatka { rgba, W, H, t }. Zwraca wynik Blyski (z polem blysk), żeby ekran mógł narysować plamkę. */
+    klatka(k) {
+      this.mierz(k.t);
+      const w = this.blyski.klatka(k);
+      if (w.blysk) this.blysk(w.blysk);
+      else if ((k.t - this.ostKody >= KODY_CO || k.t < this.ostKody) && !this.blyski.wyk.blysk) {          // w czasie błysku liczy się każda klatka, licznik kodów czeka
+        this.ostKody = k.t;
+        const p = this.kody.klatka(k);
+        this.ileKodow = p ? p.ile : this.kody.widac || 0;                      // bez tarczy: ile kodów było widać przy ostatnim szukaniu (np. 2)
+        this.naZdarzenie({ co: "kody", ile: this.ileKodow, o: p ? p.o : null, W: k.W, H: k.H });
+      }
+      return w;
+    }
+
+    /* Klatki z ostatniej sekundy (k.t). Pomiar zaczyna się od nowa, gdy czas się cofa (nowe źródło) i po pomiarOdNowa(). Przerwa tuż po błysku nie obniża
+       wyniku: zmierzenie błysku (kody w pełnym obrazie i ślad) zajmuje jednorazowo do pół sekundy, a następny strzał i tak nie pada tak szybko. */
+    mierz(t) {
+      const q = this.czasy, n = q.length;
+      if (this.odKiedy === null || t < q[n - 1]) { q.length = 0; this.odKiedy = t; }
+      else if (this.poBlysku && n) {                                           // przerwa po błysku liczy się jak zwykły odstęp między klatkami
+        const o = t - q[n - 1] - (n > 1 ? q[n - 1] - q[n - 2] : 0);
+        for (let i = 0; i < n; i++) q[i] += o;
+        this.odKiedy += o;
+      }
+      this.poBlysku = false;
+      q.push(t);
+      while (q[0] <= t - 1 + 1e-6) q.shift();
+      if (t - this.odKiedy < 1 - 1e-6) return;                                 // pierwsza sekunda: za mało, żeby mówić o tempie
+      this.naS = q.length;
+      const s = this.seria;
+      if (s.klMin === null || this.naS < s.klMin) s.klMin = this.naS;
+      if (t - this.ostKlatki >= KLATKI_CO || t < this.ostKlatki) { this.ostKlatki = t; this.naZdarzenie({ co: "klatki", na_s: this.naS, slabo: this.naS < _L.KLATKI_MIN }); }
+    }
+
+    /* Po przerwie w obrazie (aparat włączony ponownie): pierwsza sekunda znów bez wyniku. Najmniejsza wartość serii zostaje. */
+    pomiarOdNowa() { this.odKiedy = null; this.czasy.length = 0; this.naS = null; }
+
+    /* Dalej sesja id z pamięci: broń i odległość z niej, zakończone serie do wyników, niepełna ostatnia seria jest bieżącą. */
+    async wznow(id) {
+      const { sesja } = await this.zapis.czytaj(id);
+      if (!sesja) throw new Error(`Nie da się dokończyć sesji ${id}: jej opis jest uszkodzony.`);
+      Object.assign(this, { id, bron: sesja.bron, odleglosc_m: sesja.odleglosc_m });
+      this.wyniki = sesja.serie.filter(r => liczone(r) >= _L.SERIA).map(r => ({ ..._L.policzSerie(r, this.odleglosc_m), strzaly: r.strzaly }));
+      const ost = sesja.serie[sesja.serie.length - 1];
+      if (ost && liczone(ost) < _L.SERIA) {
+        const kl = _L.liczba(ost.kl_na_s_min) ? ost.kl_na_s_min : null;
+        this.seria = { nr: ost.nr, strzaly: ost.strzaly.slice(), zapisana: true, klMin: kl, klZapisane: kl };
+      } else this.seria = nowaSeria(ost ? ost.nr + 1 : 1);
+      this.naZdarzenie({ co: "sesja", id });
+      return sesja;
+    }
+
+    /* Błysk z Wykrywanie.Blyski -> strzał. Zwraca obietnicę zdarzenia "strzal" (po zapisie na dysku). */
+    blysk(b) {
+      this.poBlysku = true;
+      const s = this.seria, nr = s.strzaly.reduce((m, q) => Math.max(m, q.nr), 0) + 1, strzal = _L.strzalZBlysku(b, { nr }), liczony = _L.liczySie(strzal);
+      if (!liczony) strzal.skreslony = BEZ_KODOW;
+      s.strzaly.push(strzal);
+      const wazne = s.strzaly.filter(_L.liczySie).length, koniec = wazne === _L.SERIA;
+      if (koniec) this.seria = nowaSeria(s.nr + 1);
+      const praca = this.kolejka.then(async () => {
+        await this.zapisz(s, strzal, b);
+        const z = { co: "strzal", strzal, liczony, seria: s.nr, wazne, sesja: this.id };
+        this.naZdarzenie(z);
+        if (koniec) {
+          const wynik = _L.policzSerie(s, this.odleglosc_m);
+          this.wyniki.push({ ...wynik, strzaly: s.strzaly });
+          this.naZdarzenie({ co: "seria", wynik, seria: s, sesja: this.id });
+        }
+        return z;
+      });
+      this.kolejka = praca.catch(e => { this.naZdarzenie({ co: "blad", tekst: e && e.message ? e.message : String(e) }); });
+      return praca;
+    }
+
+    async zapisz(s, strzal, b) {
+      if (!this.zapis) return;
+      if (!this.id) {
+        const id = _Z.wolneId(this.teraz(), (await this.zapis.lista()).map(n => n.id));
+        await this.zapis.nowaSesja({ id, bron: this.bron, odleglosc_m: this.odleglosc_m });
+        this.id = id;
+        this.naZdarzenie({ co: "sesja", id });
+      }
+      if (!s.zapisana) { await this.zapis.nowaSeria(this.id, { nr: s.nr, sposob: null, tryb: "strzaly", ...(s.klMin !== null ? { kl_na_s_min: s.klMin } : {}) }); s.zapisana = true; s.klZapisane = s.klMin; }
+      if (strzal.skreslony) await this.zapis.dopiszStrzal(this.id, s.nr, strzal);
+      else await this.zapis.dopiszBlysk(this.id, s.nr, b, { nr: strzal.nr });
+      await this.zapiszKlatki(s);
+    }
+
+    /* Najmniejsza liczba klatek na sekundę w opisie serii, gdy zmalała od ostatniego zapisu. */
+    async zapiszKlatki(s) {
+      if (!this.zapis || !this.id || !s.zapisana || s.klMin === null || s.klMin === s.klZapisane) return;
+      const v = s.klMin;
+      await this.zapis.zmienSerie(this.id, s.nr, { kl_na_s_min: v });
+      s.klZapisane = v;
+    }
+
+    /* Bieżąca seria: { nr, strzaly, wazne }. */
+    biezaca() { return { nr: this.seria.nr, strzaly: this.seria.strzaly, wazne: this.seria.strzaly.filter(_L.liczySie).length }; }
+
+    /* Czeka na ostatni zapis; najmniejsza liczba klatek z końcówki bieżącej serii też trafia na dysk. */
+    async zakoncz() {
+      const s = this.seria;
+      this.kolejka = this.kolejka.then(() => this.zapiszKlatki(s)).catch(e => { this.naZdarzenie({ co: "blad", tekst: e && e.message ? e.message : String(e) }); });
+      await this.kolejka;
+      return this.id;
+    }
+  }
+
+  return { Trening, BEZ_KODOW, KLATKI_CO };
+})();
+if (typeof module !== "undefined") module.exports = Trening;
+
+/* ===== app/ekran.js ===== */
+/* Wygląd strony treningu: trzy ekrany (start, trening, historia), rysunek tarczy z trafieniami, eksport i import pliku.
+   Bez liczenia: liczby serii i sesji daje Licz, przebieg treningu Trening, pamięć Zapis. Położenia mm od środka, x w prawo, y w DÓŁ.
+   Dla testów i dla innych źródeł obrazu: window.aplikacja.zacznij("zewnetrzne"), potem aplikacja.klatka({ rgba, W, H, t }), na końcu aplikacja.zakoncz(). */
+"use strict";
+const Ekran = (() => {
+  const _L = typeof Licz !== "undefined" ? Licz : require("./licz.js");
+  const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
+  const SVG = "http://www.w3.org/2000/svg";
+  const OTWARTA = "trening-laser-otwarta-sesja";                              // localStorage: id sesji, której nie zamknięto przyciskiem „Zakończ trening"
+  const KARTKA = [[-93, -128], [93, -128], [93, 128], [-93, 128]];          // brzeg kartki z kodami [mm od środka tarczy], do ramki na podglądzie
+
+  /* ---------------- liczby po polsku ---------------- */
+  const pl = (v, m = 1) => v === null || v === undefined || !Number.isFinite(v) ? "–" : v.toFixed(m).replace("-", "−").replace(".", ",");
+  const miejsce = s => `${pl(Math.abs(s.x))} mm w ${s.x < 0 ? "lewo" : "prawo"}, ${pl(Math.abs(s.y))} mm w ${s.y < 0 ? "górę" : "dół"}`;
+  const takNie = v => v ? "tak" : "nie";
+  const nazwaSesji = id => { const [r, m, d, ...k] = id.split("_"); return `${d}.${m}.${r}${k.length ? `, sesja ${k.join("_")}` : ""}`; };
+
+  /* Średnica pierścienia tarczy pistoletowej 25 m w skali odległości (tarcze_laser/generuj_tarcze.py): „10” = 5 cm, każdy następny +5 cm. */
+  const pierscien = (r, odl) => (11 - r) * 50 * odl / 25;
+
+  /* Miejsca na numery trafień: z ośmiu stron punktu ta, która najmniej nachodzi na trafienia i wcześniej postawione numery. */
+  function miejscaNumerow(p, r, f) {
+    const pola = p.map(q => [q.x - r, q.y - r, q.x + r, q.y + r]), wynik = [];
+    const nach = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    for (const q of p) {
+      const w = .62 * f * String(q.nr).length, h = .8 * f, d = 1.25 * r;
+      let naj = null;
+      for (const [ux, uy] of [[1, -1], [1, 1], [-1, -1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]]) {
+        const cx = q.x + ux * (d + w / 2), cy = q.y + uy * (d + h / 2), b = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], m = .3 * f;
+        const kara = pola.reduce((s, a) => s + nach(a, [b[0] - m, b[1] - m, b[2] + m, b[3] + m]), 0);           // z odstępem: „3” obok „2” czytałoby się jak 32
+        if (!naj || kara < naj.kara - 1e-9) naj = { kara, b, cx, cy };
+      }
+      pola.push(naj.b); wynik.push({ x: naj.cx, y: naj.cy });
+    }
+    return wynik;
+  }
+
+  /* Tarcza w skali z trafieniami jednej serii. strzaly: laser-1.1 (liczone mają x, y); wynik: Licz.policzSerie (koło 4 z 5 przerywane, najdalszy od pozostałych obwiedziony). */
+  function tarcza(strzaly, wynik, odl, { numery = true } = {}) {
+    const p = strzaly.filter(_L.liczySie), pole = pierscien(7, odl) / 2;
+    const z = Math.max(pole * 1.25, ...p.map(s => 1.15 * Math.max(Math.abs(s.x), Math.abs(s.y)) + 3));
+    const s = document.createElementNS(SVG, "svg"), el = (n, a, klasa) => { const e = document.createElementNS(SVG, n); for (const k in a) e.setAttribute(k, a[k]); if (klasa) e.setAttribute("class", klasa); s.append(e); return e; };
+    s.setAttribute("viewBox", `${-z} ${-z} ${2 * z} ${2 * z}`);
+    s.setAttribute("role", "img");
+    s.setAttribute("aria-label", `Tarcza z trafieniami: ${p.length}`);
+    el("rect", { x: -z, y: -z, width: 2 * z, height: 2 * z }, "papier");
+    el("circle", { cx: 0, cy: 0, r: pole }, "pole");
+    for (let r = 1; r <= 10; r++) if (pierscien(r, odl) / 2 < z * 1.45) el("circle", { cx: 0, cy: 0, r: pierscien(r, odl) / 2, "stroke-width": z / 160 }, "kolko");
+    el("circle", { cx: 0, cy: 0, r: 150 * odl / 25 / 2, "stroke-width": z / 55 }, "egzamin");                                  // koło egzaminu Ø 15 cm na 25 m
+    if (wynik && wynik.kolo4) el("circle", { cx: wynik.kolo4.x, cy: wynik.kolo4.y, r: wynik.kolo4_mm / 2, "stroke-width": z / 70 }, "grupa");
+    const r = z * .05, f = r * 2.6, naj = wynik && wynik.najdalszy ? p.find(q => q.nr === wynik.najdalszy.nr) : null;
+    if (naj) el("circle", { cx: naj.x, cy: naj.y, r: r * 2, "stroke-width": r / 2.2, "data-nr": naj.nr }, "najdalszy");
+    for (const q of p) el("circle", { cx: q.x, cy: q.y, r, "stroke-width": r / 3, "data-nr": q.nr }, "trafienie");
+    if (numery) miejscaNumerow(p, naj ? 2 * r : r, f).forEach((m, i) => {
+      const t = el("text", { x: m.x, y: m.y, "font-size": f, "stroke-width": r * .6, "text-anchor": "middle", "dominant-baseline": "central", "data-nr": p[i].nr });
+      t.textContent = String(p[i].nr);
+    });
+    return s;
+  }
+
+  /* Opis wyniku serii jako lista <dl>. strzaly: strzały tej serii (do numeru strzału spoza koła 4 z 5). */
+  function liczbySerii(w, odl, strzaly) {
+    const dl = document.createElement("dl"), wiersz = (dt, dd, klasa) => { const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = dt; b.textContent = dd; if (klasa) b.className = klasa; d.append(a, b); dl.append(d); };
+    const kolo = 150 * odl / 25 / 10;
+    if (w.pelna) {
+      wiersz("Koło 4 z 5", `${pl(w.kolo4_mm)} mm (${pl(w.kolo4_25_cm)} cm na 25 m)`);
+      wiersz("Koło 5 z 5", `${pl(w.kolo5_mm)} mm (${pl(w.kolo5_25_cm)} cm na 25 m)`);
+      wiersz(`Zaliczona, całe przestrzeliny (koło Ø ${pl(kolo)} cm)`, takNie(w.zaliczona.cale), w.zaliczona.cale ? "dobrze" : "zle");
+      wiersz("Zaliczona, same środki", takNie(w.zaliczona.srodki), w.zaliczona.srodki ? "dobrze" : "zle");
+    } else wiersz("Seria niepełna", `${w.wazne} z ${_L.SERIA} strzałów`);
+    wiersz("Rozrzut", w.rozrzut_mm === null ? "–" : `${pl(w.rozrzut_mm)} mm (${pl(_L.na25mCm(w.rozrzut_mm, odl))} cm na 25 m)`);
+    const poza = pozaKolem(w, strzaly);
+    if (poza.length) wiersz("Poza kołem 4 z 5", poza.map(n => `nr ${n}`).join(", "));
+    if (w.najdalszy) wiersz("Najdalej od pozostałych", `nr ${w.najdalszy.nr}: ${pl(w.najdalszy.od_pozostalych_mm)} mm od ich środka, ${w.najdalszy.kierunek}`);
+    return dl;
+  }
+
+  /* Numery strzałów pełnej serii, które nie weszły do koła 4 z 5 (zwykle jeden). */
+  const pozaKolem = (w, strzaly) => w.pelna && w.kolo4 && strzaly ? strzaly.filter(_L.liczySie).map(q => q.nr).filter(n => !w.kolo4.nr.includes(n)) : [];
+  const LEGENDA = "Przerywane koło: najmniejsze koło, w którym mieści się 4 z 5 strzałów (z niego jest zaliczenie). Obwiedziony strzał leży najdalej od środka pozostałych czterech; nie musi to być strzał spoza koła.";
+
+  const tytulSerii = w => !w.pelna ? `Seria ${w.nr}: niepełna` : `Seria ${w.nr}: ${w.zaliczona.cale ? "zaliczona" : "niezaliczona"}`;
+
+  /* Zrzut liczb serii do atrybutu (testy porównują je z panelem). */
+  const dane = w => JSON.stringify({ nr: w.nr, pelna: w.pelna, wazne: w.wazne, kolo4_mm: w.kolo4_mm, kolo5_mm: w.kolo5_mm, kolo4_25_cm: w.kolo4_25_cm, kolo5_25_cm: w.kolo5_25_cm,
+    zaliczona: w.zaliczona, rozrzut_mm: w.rozrzut_mm, najdalszy: w.najdalszy });
+
+  /* ---------------- strona ---------------- */
+  function aplikacja(doc = document) {
+    const $ = id => doc.getElementById(id);
+    let zapis = null, trening = null, zrodlo = null, rodzaj = null, odl = 5, blokada = null, ostRys = -1, zakladka = null, doPodmiany = null;
+    let domyslne = "aparat", awaria = null, ostJasnosc = -1, ciemnoOd = null, przerwana = null;     // awaria: tekst, gdy aparat nie daje obrazu
+    const ekrany = { start: $("ekran-start"), trening: $("ekran-trening"), historia: $("ekran-historia") };
+    const pokaz = n => { for (const k in ekrany) ekrany[k].hidden = k !== n; zakladka = n; window.scrollTo(0, 0); if (n === "start") sprawdzPrzerwana(); };
+    const blad = (gdzie, t) => { $(gdzie).textContent = t || ""; $(gdzie).hidden = !t; };
+
+    async function pamiec() {
+      if (!zapis) zapis = await Zapis.otworz();
+      return zapis;
+    }
+
+    /* ---- ekran treningu ---- */
+    function stanSerii() {
+      const b = trening.biezaca();
+      $("stan-serii").textContent = `Seria ${b.nr}: ${b.wazne} z ${_L.SERIA}`;
+      const ol = $("strzaly");
+      ol.replaceChildren(...b.strzaly.map(s => {
+        const li = doc.createElement("li");
+        if (_L.liczySie(s)) li.textContent = `${s.nr}. ${miejsce(s)}`;
+        else { li.className = "nie"; li.textContent = `${s.nr}. nie liczony: ${s.skreslony || "brak kodów"}`; }
+        return li;
+      }));
+    }
+
+    function stanKodow(ile) {
+      if (awaria) return;
+      const e = $("stan-kodow");
+      e.textContent = ile >= _L.MIN_KODOW ? `Kody: ${ile} z 4` : ile ? `Kody: ${ile} z 4, za mało` : "Kody: nie widzę";
+      e.className = "odznaka " + (ile >= _L.MIN_KODOW ? "dobrze" : "zle");
+      $("wskazowka").textContent = ile >= _L.MIN_KODOW ? "Zielona ramka: kartka widoczna, strzały są liczone."
+        : "Strzały nie będą liczone: aparat musi widzieć co najmniej 3 kody w rogach kartki.";
+    }
+
+    function stanKlatek(na_s, slabo) {
+      const e = $("stan-klatek");
+      e.textContent = na_s === null ? "– kl./s" : `${na_s} kl./s`;
+      e.className = "odznaka" + (slabo ? " zle" : "");
+      e.hidden = false;
+      const o = $("ostrzezenie-klatek");
+      o.hidden = !slabo || !!awaria;
+      if (slabo) o.textContent = `Telefon przelicza tylko ${na_s} klatek na sekundę (potrzeba co najmniej ${_L.KLATKI_MIN}): strzały mogą przepadać. Zamknij inne aplikacje albo podłącz ładowarkę.`;
+    }
+
+    /* Aparat nie daje obrazu (albo obraz jest czarny): koniec udawania, że strzały są liczone. */
+    function pokazAwarie(tekst) {
+      awaria = tekst;
+      const e = $("stan-kodow");
+      e.textContent = "Aparat nie działa"; e.className = "odznaka zle";
+      $("wskazowka").textContent = "Strzały nie są liczone: nie ma obrazu z aparatu.";
+      $("awaria-tekst").textContent = tekst;
+      $("wlacz-ponownie").hidden = rodzaj !== "aparat";
+      $("awaria").hidden = false;
+      $("ostrzezenie-klatek").hidden = true;
+      $("stan-klatek").hidden = true;
+      const c = $("nakladka"); c.getContext("2d").clearRect(0, 0, c.width, c.height);
+    }
+
+    function koniecAwarii() {
+      if (!awaria) return;
+      awaria = null; $("awaria").hidden = true;
+      stanKodow(trening ? trening.ileKodow : 0);
+    }
+
+    /* Czarny obraz przez 2 s (zasłonięty obiektyw albo aparat, który daje same czarne klatki): to samo co brak obrazu. Średnia z co 97. piksela, co 0,5 s. */
+    function jasnosc(k) {
+      if (k.t - ostJasnosc < .5 && k.t >= ostJasnosc) return;
+      ostJasnosc = k.t;
+      let s = 0, n = 0;
+      for (let i = 1; i < k.rgba.length; i += 4 * 97) { s += k.rgba[i]; n++; }
+      if (s / n >= 12) { ciemnoOd = null; if (awaria && awaria.startsWith("Obraz z aparatu jest czarny")) koniecAwarii(); return; }
+      if (ciemnoOd === null || k.t < ciemnoOd) ciemnoOd = k.t;
+      if (k.t - ciemnoOd >= 2 && !awaria) pokazAwarie("Obraz z aparatu jest czarny: obiektyw jest zasłonięty albo aparat nie działa.");
+    }
+
+    /* Zatrzymane źródło już nie zgłasza awarii (Zrodlo pilnuje tego samo), więc zgłoszenie dotyczy zawsze bieżącego aparatu. */
+    const wlaczAparat = () => Zrodlo.zAparatu({ video: $("film"), naKlatke: klatka, naAwarie: tekst => { if (trening && rodzaj === "aparat") pokazAwarie(tekst); } });
+
+    async function wlaczPonownie() {
+      const b = $("wlacz-ponownie");
+      b.disabled = true;
+      $("awaria-tekst").textContent = "Włączam aparat…";
+      if (zrodlo) zrodlo.stop();
+      zrodlo = null;
+      try {
+        zrodlo = await wlaczAparat();
+        awaria = null; $("awaria").hidden = true; ciemnoOd = null;
+        trening.pomiarOdNowa();
+        stanKodow(0); $("stan-kodow").textContent = "Kody: szukam";
+        await zablokujWygaszanie();
+      } catch (e) { $("awaria-tekst").textContent = e.message; }
+      finally { b.disabled = false; }
+    }
+
+    async function zablokujWygaszanie() {
+      if (blokada && !blokada.released) return;
+      try { blokada = await navigator.wakeLock.request("screen"); } catch { blokada = null; }          // ekran nie gaśnie w czasie treningu
+    }
+
+    function nakladka(o, W, H) {
+      const c = $("nakladka"), g = c.getContext("2d");
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      g.clearRect(0, 0, W, H);
+      if (!o) return;
+      const wObraz = (x, y) => _K.przez(o, x / 100, y / 100).map(v => v * W), l = W / 160;
+      g.lineWidth = l; g.strokeStyle = "#35d07f"; g.beginPath();
+      for (const [x, y] of [...KARTKA, KARTKA[0]]) g.lineTo(...wObraz(x, y));
+      g.stroke();
+      for (const s of trening.biezaca().strzaly.filter(_L.liczySie)) {
+        const [x, y] = wObraz(s.x, s.y);
+        for (const [kol, gr] of [["#fff", 3 * l], ["#1f6fc9", 1.6 * l]]) { g.lineWidth = gr; g.strokeStyle = kol; g.beginPath(); g.arc(x, y, W * .02, 0, 7); g.stroke(); }
+      }
+    }
+
+    function wynikSerii(w, s) {
+      const k = $("wynik-serii"), h = doc.createElement("h2"), d = doc.createElement("div"), lista = doc.createElement("ul");
+      h.textContent = tytulSerii(w);
+      h.className = w.pelna && w.zaliczona.cale ? "dobrze" : "zle";
+      d.className = "wynik";
+      const leg = doc.createElement("p");
+      leg.className = "drobne legenda"; leg.textContent = LEGENDA;
+      d.append(tarcza(s.strzaly, w, odl), liczbySerii(w, odl, s.strzaly));
+      lista.className = "poprzednie";
+      for (const p of trening.wyniki.slice(0, -1).reverse()) { const li = doc.createElement("li"); li.textContent = `${tytulSerii(p)}, koło 4 z 5 ${pl(p.kolo4_25_cm)} cm na 25 m`; lista.append(li); }
+      k.replaceChildren(h, d, leg, ...(lista.children.length ? [lista] : []));
+      k.dataset.wynik = dane(w);
+      k.hidden = false;
+      // C2: tu dołączy się głos po serii (glos.js), np. Glos.powiedz(w)
+    }
+
+    function naZdarzenie(z) {
+      if (z.co === "kody") { stanKodow(z.ile); if (!awaria) nakladka(z.o, z.W, z.H); }
+      else if (z.co === "klatki") stanKlatek(z.na_s, z.slabo);
+      else if (z.co === "sesja") { try { localStorage.setItem(OTWARTA, z.id); } catch { /* bez pamięci strony: po przeładowaniu zacznie się nowa sesja */ } }
+      else if (z.co === "strzal") stanSerii();
+      else if (z.co === "seria") { wynikSerii(z.wynik, z.seria); stanSerii(); }
+      else if (z.co === "blad") $("komunikat").textContent = z.tekst;
+    }
+
+    /* Klatka z dowolnego źródła. Dla źródeł bez <video> co jakiś czas rysuje ją na podglądzie. */
+    function klatka(k) {
+      const w = trening.klatka(k);
+      jasnosc(k);
+      if (rodzaj === "zewnetrzne" && (k.t - ostRys > .25 || ostRys > k.t)) {
+        ostRys = k.t;
+        const c = $("klatka");
+        if (c.width !== k.W || c.height !== k.H) { c.width = k.W; c.height = k.H; }
+        c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(k.rgba.buffer, k.rgba.byteOffset, k.rgba.length), k.W, k.H), 0, 0);
+      }
+      return w;
+    }
+
+    /* jak: "aparat", "film" (plik) albo "zewnetrzne" (klatki z aplikacja.klatka). kontynuuj: id przerwanej sesji z dzisiaj zamiast nowej sesji. */
+    async function zacznij(jak, plik, { kontynuuj = null } = {}) {
+      blad("blad-start", ""); $("info-start").hidden = true;
+      odl = Number(String($("odleglosc").value).replace(",", "."));
+      const bron = $("bron").value.trim() || "TitanX";
+      if (!kontynuuj && !(odl > 0 && odl <= 100)) return blad("blad-start", "Podaj odległość w metrach, np. 5.");
+      let z;
+      try { z = await pamiec(); } catch (e) { return blad("blad-start", e.message); }
+      trening = new Trening.Trening({ zapis: z, bron, odleglosc_m: odl, naZdarzenie });
+      if (kontynuuj) {
+        try { await trening.wznow(kontynuuj); odl = trening.odleglosc_m; } catch (e) { trening = null; return blad("blad-start", e.message); }
+      } else { try { localStorage.removeItem(OTWARTA); } catch { /* jak wyżej */ } }
+      rodzaj = jak; ostRys = -1; awaria = null; ciemnoOd = null; ostJasnosc = -1;
+      $("strzaly").replaceChildren(); $("wynik-serii").hidden = true; $("komunikat").textContent = ""; $("awaria").hidden = true;
+      $("ostrzezenie-klatek").hidden = true; $("stan-klatek").hidden = true;
+      $("film").hidden = jak === "zewnetrzne"; $("klatka").hidden = jak !== "zewnetrzne";
+      stanSerii(); stanKodow(0); $("stan-kodow").textContent = "Kody: szukam";
+      if (kontynuuj) {
+        const ost = trening.wyniki[trening.wyniki.length - 1];
+        if (ost) wynikSerii(ost, ost);
+        $("komunikat").textContent = `Dalej trening ${nazwaSesji(kontynuuj)}: seria ${trening.biezaca().nr}, ${trening.biezaca().wazne} z ${_L.SERIA} strzałów.`;
+      }
+      if (jak === "aparat") {
+        const przyciski = [$("wlacz"), $("kontynuuj")];
+        przyciski.forEach(b => { b.disabled = true; });
+        const czekam = setTimeout(() => { $("info-start").textContent = "Czekam na aparat. Jeśli przeglądarka pyta o zgodę, zezwól na aparat."; $("info-start").hidden = false; }, 400);
+        try { zrodlo = await wlaczAparat(); }
+        catch (e) { trening = null; return blad("blad-start", e.message); }
+        finally { clearTimeout(czekam); $("info-start").hidden = true; przyciski.forEach(b => { b.disabled = false; }); }
+        await zablokujWygaszanie();
+      } else if (jak === "film") {
+        let stop = false;
+        zrodlo = { stop() { stop = true; $("film").pause(); } };
+        Zrodlo.zPliku({ video: $("film"), plik, naKlatke: k => { if (!stop) klatka(k); }, tempo: .25 })
+          .then(() => { if (!stop) $("komunikat").textContent = "Film przeliczony do końca."; })
+          .catch(e => { $("komunikat").textContent = e.message || "Nie da się odtworzyć tego filmu."; });
+      } else zrodlo = { stop() {} };
+      pokaz("trening");
+    }
+
+    async function zakoncz() {
+      if (zrodlo) zrodlo.stop();
+      zrodlo = null; awaria = null;
+      if (blokada) { blokada.release().catch(() => {}); blokada = null; }
+      const id = trening ? await trening.zakoncz() : null;
+      trening = null;
+      try { localStorage.removeItem(OTWARTA); } catch { /* jak wyżej */ }
+      await historia(id);
+    }
+
+    /* Sesja z dzisiaj, której nie zamknięto przyciskiem „Zakończ trening” (np. strona przeładowana w połowie serii): pytanie, czy ją dokończyć. */
+    async function sprawdzPrzerwana() {
+      let id = null;
+      try { id = localStorage.getItem(OTWARTA); } catch { /* bez pamięci strony */ }
+      const ramka = $("przerwany");
+      przerwana = null;
+      if (!id) { ramka.hidden = true; $("wlacz").textContent = "Włącz aparat"; return; }
+      try {
+        if (id.slice(0, 10) !== Zapis.wolneId(new Date(), []).slice(0, 10)) throw new Error("inny dzień");
+        const { sesja } = await (await pamiec()).czytaj(id);
+        if (!sesja) throw new Error("uszkodzona");
+        const ost = sesja.serie[sesja.serie.length - 1], wazne = ost ? ost.strzaly.filter(_L.liczySie).length : 0;
+        przerwana = id;
+        $("przerwany-tekst").textContent = `Trening ${nazwaSesji(id)} (${sesja.bron}, ${pl(sesja.odleglosc_m, sesja.odleglosc_m % 1 ? 1 : 0)} m) nie został zakończony. `
+          + (ost && wazne < _L.SERIA ? `Seria ${ost.nr} ma ${wazne} z ${_L.SERIA} strzałów.` : `Następna będzie seria ${ost ? ost.nr + 1 : 1}.`);
+        ramka.hidden = false;
+        $("wlacz").textContent = "Zacznij nowy trening";
+      } catch {
+        try { localStorage.removeItem(OTWARTA); } catch { /* jak wyżej */ }
+        ramka.hidden = true; $("wlacz").textContent = "Włącz aparat";
+      }
+    }
+
+    /* ---- historia ---- */
+    function pobierz(id, tekst) {
+      const a = doc.createElement("a"), u = URL.createObjectURL(new Blob([tekst], { type: "application/json" }));
+      a.href = u; a.download = `${id}.json`; a.hidden = true;
+      doc.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    }
+    const plikSesji = (id, tekst) => new File([tekst], `${id}.json`, { type: "application/json" });
+    const moznaUdostepnic = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [plikSesji("x", "{}")] })); } catch { return false; } };
+
+    function kartaSesji(n, sesja, uszkodzone, otworz) {
+      const a = doc.createElement("article"), w = _L.policzSesje(sesja), bez = sesja.serie.flatMap(r => r.strzaly).filter(s => !_L.oddany(s)).length;
+      a.className = "karta sesja"; a.dataset.id = n.id; a.dataset.sesja = JSON.stringify({ strzaly: w.strzaly, pelne: w.pelne, niepelne: w.niepelne, zaliczone: w.zaliczone, rozrzut_mm: w.rozrzut_mm, rozrzut_25_cm: w.rozrzut_25_cm });
+      const h = doc.createElement("h2"), p = doc.createElement("p"), p2 = doc.createElement("p");
+      h.textContent = nazwaSesji(n.id);
+      p.textContent = `${sesja.bron}, ${pl(sesja.odleglosc_m, sesja.odleglosc_m % 1 ? 1 : 0)} m · strzałów liczonych ${w.strzaly}` + (bez ? ` · nie liczonych ${bez}` : "") + ` · pełnych serii ${w.pelne}`;
+      p2.textContent = w.pelne ? `Zaliczone ${w.zaliczone.cale} z ${w.pelne} (całe przestrzeliny), ${w.zaliczone.srodki} z ${w.pelne} (same środki). Rozrzut ${pl(w.rozrzut_25_cm)} cm na 25 m.` : "Żadnej pełnej serii.";
+      p2.className = "drobne";
+      a.append(h, p, p2);
+      if (uszkodzone.length) { const u = doc.createElement("p"); u.className = "slabo"; u.textContent = `Uszkodzonych wpisów: ${uszkodzone.length}. Plik z eksportu zawiera je osobno.`; a.append(u); }
+      const d = doc.createElement("details"), s = doc.createElement("summary"), lista = doc.createElement("div");
+      s.textContent = `Serie (${sesja.serie.length})`; lista.className = "serie";
+      const leg = doc.createElement("p"); leg.className = "drobne legenda"; leg.textContent = LEGENDA; lista.append(leg);
+      w.serie.forEach((r, i) => {
+        const e = doc.createElement("div"), opis = doc.createElement("div"), t = doc.createElement("p");
+        e.className = "seria"; e.dataset.wynik = dane(r);
+        const b = doc.createElement("b"); b.textContent = tytulSerii(r); t.append(b);
+        opis.append(t);
+        const l = doc.createElement("p");
+        l.textContent = r.pelna ? `Koło 4 z 5: ${pl(r.kolo4_25_cm)} cm na 25 m (${pl(r.kolo4_mm)} mm), 5 z 5: ${pl(r.kolo5_25_cm)} cm. Rozrzut ${pl(r.rozrzut_mm)} mm.`
+          + (pozaKolem(r, sesja.serie[i].strzaly).length ? ` Poza kołem 4 z 5: nr ${pozaKolem(r, sesja.serie[i].strzaly).join(", ")}.` : "")
+          + (r.najdalszy ? ` Najdalej od pozostałych: nr ${r.najdalszy.nr}, ${r.najdalszy.kierunek}.` : "") : `${r.wazne} z ${_L.SERIA} strzałów.`;
+        const nie = sesja.serie[i].strzaly.filter(q => !_L.oddany(q)).length;
+        if (nie) l.textContent += ` Nie liczonych: ${nie}.`;
+        opis.append(l);
+        e.append(tarcza(sesja.serie[i].strzaly, r, sesja.odleglosc_m, { numery: false }), opis);
+        lista.append(e);
+      });
+      d.append(s, lista);
+      if (otworz) d.open = true;
+      const rz = doc.createElement("div"), pob = doc.createElement("button");
+      rz.className = "rzad";
+      pob.className = "przycisk"; pob.type = "button"; pob.textContent = "Pobierz plik"; pob.dataset.akcja = "pobierz";
+      pob.onclick = async () => { try { pobierz(n.id, await zapis.eksport(n.id)); } catch (e) { $("komunikat-historii").textContent = e.message; } };
+      rz.append(pob);
+      if (moznaUdostepnic()) {
+        const ud = doc.createElement("button");
+        ud.className = "przycisk"; ud.type = "button"; ud.textContent = "Udostępnij plik"; ud.dataset.akcja = "udostepnij";
+        ud.onclick = async () => { try { await navigator.share({ files: [plikSesji(n.id, await zapis.eksport(n.id))], title: `Trening ${nazwaSesji(n.id)}` }); } catch (e) { if (e.name !== "AbortError") $("komunikat-historii").textContent = "Nie udało się udostępnić. Użyj „Pobierz plik”."; } };
+        rz.append(ud);
+      }
+      a.append(d, rz);
+      return a;
+    }
+
+    async function historia(otworzId = null) {
+      pokaz("historia");
+      const lista = $("lista-sesji");
+      let z;
+      try { z = await pamiec(); } catch (e) { $("komunikat-historii").textContent = e.message; return; }
+      const sesje = await z.lista(), karty = [];
+      for (const n of sesje) {
+        try {
+          const { sesja, uszkodzone } = await z.czytaj(n.id);
+          if (sesja) karty.push(kartaSesji(n, sesja, uszkodzone, n.id === otworzId));
+          else { const p = doc.createElement("p"); p.className = "karta slabo"; p.textContent = `Sesja ${n.id}: opis sesji jest uszkodzony. „Pobierz plik” nie zadziała, zgłoś to.`; karty.push(p); }
+        } catch (e) { const p = doc.createElement("p"); p.className = "karta zle"; p.textContent = `Sesja ${n.id}: ${e.message}`; karty.push(p); }
+      }
+      if (!karty.length) { const p = doc.createElement("p"); p.className = "drobne"; p.textContent = "Nie ma jeszcze żadnego treningu w tym telefonie."; karty.push(p); }
+      lista.replaceChildren(...karty);
+    }
+
+    async function importuj(tekst, podmien = false) {
+      const k = $("komunikat-historii");
+      $("podmien").hidden = true; doPodmiany = null;
+      try {
+        const z = await pamiec(), w = await z.importuj(tekst, { podmien }), id = JSON.parse(tekst).id;
+        await historia(id);
+        k.textContent = { nowa: `Wczytana sesja ${nazwaSesji(id)}.`, "bez zmian": `Sesja ${nazwaSesji(id)} już jest w telefonie, bez różnic.`, podmieniona: `Sesja ${nazwaSesji(id)} podmieniona na tę z pliku.` }[w];
+      } catch (e) {
+        k.textContent = e.message;
+        if (/już jest w telefonie i różni się/.test(e.message)) { doPodmiany = tekst; $("podmien").hidden = false; }
+      }
+    }
+
+    /* ---- przyciski ---- */
+    $("wlacz").onclick = () => zacznij(domyslne);
+    $("kontynuuj").onclick = () => { if (przerwana) zacznij(domyslne, null, { kontynuuj: przerwana }); };
+    $("wlacz-ponownie").onclick = () => wlaczPonownie();
+    $("do-historii").onclick = () => historia();
+    $("wroc").onclick = () => { $("komunikat-historii").textContent = ""; $("podmien").hidden = true; pokaz("start"); };
+    $("zakoncz").onclick = () => zakoncz();
+    $("film-plik").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) zacznij("film", f); };
+    $("import-plik").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) importuj(await f.text()); };
+    $("podmien").onclick = () => { if (doPodmiany) importuj(doPodmiany, true); };
+    doc.addEventListener("visibilitychange", () => {                    // po powrocie z tła: obraz rusza od nowa, a blokada wygaszania wraca (system ją zdejmuje)
+      if (doc.hidden || rodzaj !== "aparat" || !zrodlo) return;
+      $("film").play().catch(() => {});
+      zablokujWygaszanie();
+    });
+    pokaz("start");
+
+    /* ustawZrodlo("zewnetrzne"): przyciski „Włącz aparat” i „Kontynuuj” biorą klatki z aplikacja.klatka (testy, inne źródła obrazu). */
+    return { zacznij, zakoncz, klatka, historia, importuj, sprawdzPrzerwana, ustawZrodlo(j) { domyslne = j; }, get trening() { return trening; }, get ekran() { return zakladka; },
+      get awaria() { return awaria; }, get blokada() { return blokada; } };
+  }
+
+  return { pl, miejsce, nazwaSesji, pierscien, tarcza, liczbySerii, miejscaNumerow, aplikacja };
+})();
+if (typeof module !== "undefined") module.exports = Ekran;
+if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("ekran-start")) window.aplikacja = Ekran.aplikacja();
+</script>
+</body>
+</html>
