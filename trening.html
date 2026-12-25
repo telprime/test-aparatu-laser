@@ -60,7 +60,7 @@
   .strzaly li .potwierdz { flex: 1 1 100%; margin: 4px 0; background: var(--tlo); }
   .przycisk.maly { min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 15px; }
   .potwierdz p { margin-bottom: 4px; } .potwierdz .rzad { margin: 4px 0 0; }
-  .egzamin-stan { padding: 10px 12px; border-radius: 10px; background: var(--tlo2); font-size: 20px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+  .egzamin-stan { padding: 10px 12px; border-radius: 10px; background: var(--tlo2); font-size: 20px; font-weight: 700; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .egzamin-stan.koncowka { color: var(--zle); }
   .zdanie { font-weight: 600; } .znacznik { padding: 1px 8px; border-radius: 99px; background: var(--tlo2); font-size: 13px; font-weight: 600; color: var(--slabo); white-space: nowrap; }
   .egzaminy { font-weight: 600; } .przelacznik { display: flex; align-items: center; gap: 10px; min-height: 46px; margin: 4px 0; }
@@ -1191,6 +1191,9 @@ const Licz = (() => {
     return s.length === SERIA && s.every(liczySie);
   }
 
+  /* Seria treningu, nie egzaminu: tylko takie liczą się do zaliczeń, rozrzutu i liczby strzałów sesji (egzamin ma wynik osobno). */
+  const treningowa = seria => (seria.egzamin ?? null) === null;
+
   const mediana = t => { const s = [...t].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 
   /* Położenie strzału z błysku: mediana położeń z każdej klatki błysku (blysk.slad: [t, x, y, siła]), a gdy śladu nie ma, x, y wykrywacza.
@@ -1319,10 +1322,11 @@ const Licz = (() => {
 
   /* Liczby sesji. Rozrzut, środek i zaliczone tylko z pełnych serii, jak w panelu. */
   function policzSesje(sesja) {
-    const o = sesja.odleglosc_m, serie = sesja.serie.map(s => policzSerie(s, o)), p = sesja.serie.filter(pelna).map(punkty), r = rozrzut(p);
-    const ile = w => serie.filter(s => s.pelna && s.zaliczona[w]).length;
+    const o = sesja.odleglosc_m, serie = sesja.serie.map(s => policzSerie(s, o)), tr = sesja.serie.filter(treningowa), t = serie.filter(s => !s.egzamin);
+    const p = tr.filter(pelna).map(punkty), r = rozrzut(p);
+    const ile = w => t.filter(s => s.pelna && s.zaliczona[w]).length;
     const e = serie.filter(s => s.egzamin), ileE = w => e.filter(s => s.egzamin.zaliczony[w]).length;
-    return { serie, pelne: p.length, niepelne: serie.length - p.length, strzaly: suma(serie.map(s => s.wazne)), zaliczone: { srodki: ile("srodki"), cale: ile("cale") },
+    return { serie, pelne: p.length, niepelne: t.length - p.length, strzaly: suma(t.map(s => s.wazne)), zaliczone: { srodki: ile("srodki"), cale: ile("cale") },
       rozrzut_mm: r, rozrzut_25_cm: r === null ? null : na25mCm(r, o), srodek: srodek(p.flat()),
       egzaminy: { serie: e.length, w_czasie: e.filter(s => s.egzamin.w_czasie).length, zaliczone: { srodki: ileE("srodki"), cale: ileE("cale") } } };
   }
@@ -1382,7 +1386,7 @@ const Licz = (() => {
     return [];
   }
 
-  return { SCHEMAT, SERIA, MIN_KODOW, KLATKI_MIN, EGZAMIN_S, REMIS, TOL, liczba, oddany, liczySie, polozenieBlysku, strzalZBlysku, pelna, kolo, koloN, na25mCm, zaliczone, srodek, rozrzut, kierunek, najdalszy, policzSerie, policzSesje, sprawdzSesje };
+  return { SCHEMAT, SERIA, MIN_KODOW, KLATKI_MIN, EGZAMIN_S, REMIS, TOL, liczba, oddany, liczySie, polozenieBlysku, strzalZBlysku, pelna, treningowa, kolo, koloN, na25mCm, zaliczone, srodek, rozrzut, kierunek, najdalszy, policzSerie, policzSesje, sprawdzSesje };
 })();
 if (typeof module !== "undefined") module.exports = Licz;
 
@@ -1793,6 +1797,7 @@ const Trening = (() => {
       if (s.strzaly.length) throw new Error(`Egzamin zaczyna się od pustej serii, a seria ${s.nr} ma już strzały.`);
       s.egzamin = { limit_s, czas_s: null, po_czasie: false, od: this.teraz().toISOString() };
       this.ostatnia = null; this.zostalo = null;
+      if (this.zapis) this.wKolejce(() => this.zapewnij(s));               // seria egzaminu od razu w zapisie: przeładowanie przed pierwszym strzałem jej nie gubi
       this.sprawdzCzas();
       return s.nr;
     }
@@ -2141,7 +2146,7 @@ const Ekran = (() => {
       $("egzamin").hidden = !!b.egzamin || b.strzaly.length > 0;
       e.hidden = !b.egzamin;
       if (b.egzamin) {
-        e.textContent = `Egzamin: zostało ${minuty(b.zostalo_s)} · strzały ${b.wazne} z ${_L.SERIA}`;
+        e.textContent = `Zostało ${minuty(b.zostalo_s)} · strzały ${b.wazne} z ${_L.SERIA}`;          // krótko: na 375 px w jednym wierszu
         e.className = "egzamin-stan" + (b.zostalo_s <= 60 ? " koncowka" : "");
         if (!zegar) zegar = setInterval(() => { if (trening) trening.sprawdzCzas(); }, 250);
       } else if (zegar) { clearInterval(zegar); zegar = null; }
@@ -2260,6 +2265,14 @@ const Ekran = (() => {
       return { zd, tekst };
     }
 
+    /* Skreślony strzał w dopiero co zakończonej serii: stary wynik znika, karta mówi, ile seria ma teraz. */
+    function seriaWraca(z) {
+      const k = $("wynik-serii"), h = doc.createElement("h2"), p = doc.createElement("p"), b = trening.biezaca();
+      h.textContent = `Seria ${z.seria}: ${b.wazne} z ${_L.SERIA} po skreśleniu strzału ${z.nr}`; h.className = "zle";
+      p.className = "drobne"; p.textContent = "Wynik tej serii pojawi się po następnym liczonym strzale.";
+      k.replaceChildren(h, p); delete k.dataset.wynik; k.hidden = false;
+    }
+
     /* Wynik serii głosem (gdy włączony i telefon ma polski głos), zawsze też napisem. */
     function powiedzWynik(zd, tekst) {
       const chce = mowic();
@@ -2274,9 +2287,12 @@ const Ekran = (() => {
       if (z.co === "kody") { stanKodow(z.ile); if (!awaria) nakladka(z.o, z.W, z.H); }
       else if (z.co === "klatki") stanKlatek(z.na_s, z.slabo);
       else if (z.co === "sesja") { try { localStorage.setItem(OTWARTA, z.id); } catch { /* bez pamięci strony: po przeładowaniu zacznie się nowa sesja */ } }
-      else if (z.co === "strzal" || z.co === "skreslony") stanSerii();
+      else if (z.co === "strzal" || z.co === "skreslony") { if (z.ponownie) seriaWraca(z); stanSerii(); }
       else if (z.co === "egzamin") stanEgzaminu();
-      else if (z.co === "seria") { const { zd, tekst } = wynikSerii(z.wynik, z.seria); powiedzWynik(zd, tekst); stanSerii(); }
+      else if (z.co === "seria") {
+        if (z.wynik.egzamin) $("komunikat").textContent = "";                // „Czas leci od teraz” nieaktualne po egzaminie
+        const { zd, tekst } = wynikSerii(z.wynik, z.seria); powiedzWynik(zd, tekst); stanSerii();
+      }
       else if (z.co === "blad") $("komunikat").textContent = z.tekst;
     }
 
@@ -2359,7 +2375,8 @@ const Ekran = (() => {
         const ost = sesja.serie[sesja.serie.length - 1], wazne = ost ? ost.strzaly.filter(_L.liczySie).length : 0;
         przerwana = id;
         $("przerwany-tekst").textContent = `Trening ${nazwaSesji(id)} (${sesja.bron}, ${pl(sesja.odleglosc_m, sesja.odleglosc_m % 1 ? 1 : 0)} m) nie został zakończony. `
-          + (ost && wazne < _L.SERIA ? `Seria ${ost.nr} ma ${wazne} z ${_L.SERIA} strzałów.` : `Następna będzie seria ${ost ? ost.nr + 1 : 1}.`);
+          + (ost && wazne < _L.SERIA && !(ost.egzamin && ost.egzamin.po_czasie) ? `Seria ${ost.nr}${ost.egzamin ? " (egzamin, czas liczy się dalej)" : ""} ma ${wazne} z ${_L.SERIA} strzałów.`
+            : `Następna będzie seria ${ost ? ost.nr + 1 : 1}.`);
         ramka.hidden = false;
         $("wlacz").textContent = "Zacznij nowy trening";
       } catch {
@@ -2390,7 +2407,7 @@ const Ekran = (() => {
       const eg = w.egzaminy, pierwsza = w.serie.find(r => r.pierwsza_dnia);
       if (eg.serie) {                                                     // egzamin osobno: nie miesza się z treningiem
         const e = doc.createElement("p"); e.className = "egzaminy"; e.dataset.egzaminy = JSON.stringify(eg);
-        e.textContent = `Egzamin (${_L.SERIA} strzałów w ${pl(_L.EGZAMIN_S / 60, 0)} minut): zaliczony ${eg.zaliczone.cale} z ${eg.serie} (całe przestrzeliny), ${eg.zaliczone.srodki} z ${eg.serie} (same środki); w czasie ${eg.w_czasie} z ${eg.serie}.`;
+        e.textContent = `Egzamin (${_L.SERIA} strzałów w ${pl(_L.EGZAMIN_S / 60, 0)} minut), wynik osobno od treningu: zaliczony ${eg.zaliczone.cale} z ${eg.serie} (całe przestrzeliny), ${eg.zaliczone.srodki} z ${eg.serie} (same środki); w czasie ${eg.w_czasie} z ${eg.serie}.`;
         a.append(e);
       }
       if (pierwsza) {
@@ -2409,7 +2426,7 @@ const Ekran = (() => {
         opis.append(t);
         const l = doc.createElement("p");
         if (r.pierwsza_dnia) { const m = doc.createElement("span"); m.className = "znacznik"; m.textContent = "pierwsza seria dnia"; t.append(" ", m); }
-        l.textContent = (r.egzamin ? (r.egzamin.w_czasie ? `Egzamin w czasie (${czasSerii(r.egzamin.czas_s)}). ` : `Egzamin: koniec czasu po ${r.wazne} z ${_L.SERIA} strzałów. `) : "") + (r.pelna ? `Koło 4 z 5: ${pl(r.kolo4_25_cm)} cm na 25 m (${pl(r.kolo4_mm)} mm), 5 z 5: ${pl(r.kolo5_25_cm)} cm. Rozrzut ${pl(r.rozrzut_mm)} mm.`
+        l.textContent = (r.egzamin ? (r.egzamin.w_czasie ? `Egzamin w czasie (${czasSerii(r.egzamin.czas_s)}). ` : `Egzamin: ${r.egzamin.po_czasie ? "koniec czasu" : "przerwany"} po ${r.wazne} z ${_L.SERIA} strzałów. `) : "") + (r.pelna ? `Koło 4 z 5: ${pl(r.kolo4_25_cm)} cm na 25 m (${pl(r.kolo4_mm)} mm), 5 z 5: ${pl(r.kolo5_25_cm)} cm. Rozrzut ${pl(r.rozrzut_mm)} mm.`
           + (pozaKolem(r, sesja.serie[i].strzaly).length ? ` Poza kołem 4 z 5: nr ${pozaKolem(r, sesja.serie[i].strzaly).join(", ")}.` : "")
           + (r.najdalszy ? ` Najdalej od pozostałych: nr ${r.najdalszy.nr}, ${r.najdalszy.kierunek}.` : "") : r.egzamin ? "" : `${r.wazne} z ${_L.SERIA} strzałów.`);
         const nie = sesja.serie[i].strzaly.filter(q => !_L.oddany(q)).length;
