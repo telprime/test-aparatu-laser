@@ -64,7 +64,10 @@
   .egzamin-stan.koncowka { color: var(--zle); }
   .zdanie { font-weight: 600; } .znacznik { padding: 1px 8px; border-radius: 99px; background: var(--tlo2); font-size: 13px; font-weight: 600; color: var(--slabo); white-space: nowrap; }
   .egzaminy { font-weight: 600; } .przelacznik { display: flex; align-items: center; gap: 10px; min-height: 46px; margin: 4px 0; }
-  .przelacznik input { width: 24px; height: 24px; margin: 0; }
+  .przelacznik input { width: 24px; height: 24px; margin: 0; flex: none; }
+  .tryby { border: 0; padding: 0; margin: 6px 0; } .tryby legend { padding: 0; font-weight: 600; }
+  .kolo-stan { padding: 8px 12px; border-radius: 10px; background: var(--tlo2); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+  .kolo-wynik { border-left: 4px solid #ffb000; padding: 2px 0 2px 10px; margin: 0 0 10px; } .kolo-wynik p { margin: 0 0 4px; } #liczba-treningu, .kolo-historia { font-weight: 600; }
   .strzaly li.nie { color: var(--zle); }
   .karta { border: 1px solid var(--linia); border-radius: 12px; padding: 12px; margin: 10px 0; }
   .wynik { display: grid; grid-template-columns: minmax(120px, 170px) 1fr; gap: 12px; align-items: start; }
@@ -82,7 +85,7 @@
   .seria { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linia); font-size: 14px; }
   .seria p { margin: 0 0 2px; }
   svg .papier { fill: var(--tlo); } svg .pole { fill: var(--pole); } svg .kolko { fill: none; stroke: var(--linia); }
-  svg .egzamin { fill: none; stroke: var(--tekst2); } svg .grupa { fill: none; stroke: var(--punkt); stroke-dasharray: 3 2; }
+  svg .egzamin { fill: none; stroke: var(--tekst2); } svg .grupa { fill: none; stroke: var(--punkt); stroke-dasharray: 3 2; } svg .kolo-serii { fill: none; stroke: #e0a000; }
   svg .trafienie { fill: var(--punkt); stroke: var(--tlo); } svg .najdalszy { fill: none; stroke: var(--slabo); } svg text { fill: var(--tekst); font-weight: 700; paint-order: stroke; stroke: var(--tlo); }
 </style>
 </head>
@@ -96,6 +99,11 @@
       <label>Odległość, m <input type="number" id="odleglosc" value="5" min="1" max="50" step="0.5" inputmode="decimal"></label>
     </div>
     <label class="przelacznik"><input type="checkbox" id="glos-wl" checked> Mów wynik po każdej serii (polskim głosem telefonu)</label>
+    <fieldset class="tryby">
+      <legend>Tryb treningu</legend>
+      <label class="przelacznik"><input type="radio" name="tryb" id="tryb-strzaly" value="strzaly" checked> Zwykłe serie</label>
+      <label class="przelacznik"><input type="radio" name="tryb" id="tryb-kolo" value="kolo"> Zwężające się koło: po zaliczonej serii koło maleje, po niezaliczonej rośnie</label>
+    </fieldset>
     <div id="przerwany" class="karta uwaga" hidden>
       <p id="przerwany-tekst"></p>
       <button class="przycisk glowny pelny" id="kontynuuj" type="button">Dokończ ten trening</button>
@@ -122,6 +130,7 @@
     <div id="obraz"><video id="film" playsinline muted autoplay></video><canvas id="klatka" hidden></canvas><canvas id="nakladka"></canvas></div>
     <p id="ostrzezenie-klatek" class="ostrzezenie" role="alert" hidden></p>
     <p id="wskazowka" class="drobne">Zielona ramka: kartka widoczna, strzały są liczone.</p>
+    <p id="kolo-stan" class="kolo-stan" role="status" hidden></p>
     <p id="egzamin-stan" class="egzamin-stan" role="timer" aria-live="off" hidden></p>
     <button class="przycisk pelny" id="egzamin" type="button">Seria egzaminu: 5 strzałów w 5 minut</button>
     <p id="strzaly-tytul" class="drobne" hidden></p>
@@ -1390,6 +1399,99 @@ const Licz = (() => {
 })();
 if (typeof module !== "undefined") module.exports = Licz;
 
+/* ===== app/kolo.js ===== */
+/* Zwężające się koło (praca 12): po zaliczonej serii koło maleje, po niezaliczonej rośnie; po treningu jedna liczba: w jakim kole
+   seria jest zaliczana w połowie prób. Bliźniak pliku tarcze_laser/kolo.py: te same nazwy pól i te same wyniki (tests/test_laser_kolo.py).
+   Seria w tym trybie: tryb "kolo", kolo_mm = średnica koła w tej serii [mm na tarczy]. Sesja może mieć pole "kolo" z ustawieniami.
+   Zaliczona: koło 4 z 5 (same środki, Licz.policzSerie) <= kolo_mm. Seria niepełna nie zmienia koła i nie liczy się do liczby.
+   Parametry wybrane na sztucznym strzelcu przed prawdziwymi danymi (tests/laser_kolo_symulacja.py, liczby w README.md). Bez elementów strony. */
+"use strict";
+const Kolo = (() => {
+  const L = typeof Licz !== "undefined" ? Licz : require("./licz.js");
+  const KROK = 0.10;                 // o tyle (mnożnikowo) rośnie koło po niezaliczonej serii; po zaliczonej dzielimy przez 1 + KROK
+  const KROK_STARTOWY = 0.40;        // taki krok do pierwszego zwrotu: start 30 mm leży 2-4 razy nad kołem 50% strzelców z zakresu
+  const DOL = 1 / 6, GORA = 5;       // granice: od 1/6 do 5 razy koło egzaminu na tej odległości (na 5 m: 5-150 mm)
+  const NACHYLENIE = 5.3;            // krzywa zaliczeń: logistyczna w logarytmie średnicy, nachylenie stałe
+  const Z80 = 1.2815515655446004;    // kwantyl 90% rozkładu normalnego: przedział 80%
+  const POSZERZENIE = 1.3;           // stałe nachylenie zaniża błąd przy ciężkich ogonach; po poszerzeniu ok. 80% (ogony) i 90% (bez) pokrycia
+  const MIN_SERII = 10, MIN_ZWROTOW = 2, ITERACJE = 100, EGZAMIN_M = 25, KOLO_MM = 150;
+
+  /* Start: koło egzaminu na odległości strzelania (30 mm na 5 m). Do zapisania w sesji jako "kolo". */
+  function ustawienia(odleglosc) {
+    const start = KOLO_MM * odleglosc / EGZAMIN_M;
+    return { start_mm: start, krok: KROK, krok_startowy: KROK_STARTOWY, min_mm: start * DOL, max_mm: start * GORA };
+  }
+
+  /* Koło następnej serii: jeden krok w dół po zaliczonej, jeden w górę po niezaliczonej, w granicach. Przed pierwszym zwrotem
+     (poZwrocie false) krok startowy, jeśli ustawienia go mają. Koło sesji daje przebieg(sesja).nastepne_mm. */
+  function nastepne(kolo, zaliczona, u, poZwrocie = true) {
+    const f = 1 + (poZwrocie || u.krok_startowy === undefined ? u.krok : u.krok_startowy), d = zaliczona ? kolo / f : kolo * f;
+    return Math.min(Math.max(d, u.min_mm), u.max_mm);
+  }
+
+  const ustawieniaSesji = s => { const u = s.kolo;
+    return u && typeof u === "object" && ["start_mm", "krok", "min_mm", "max_mm"].every(k => L.liczba(u[k])) && (!("krok_startowy" in u) || L.liczba(u.krok_startowy))
+      ? u : ustawienia(s.odleglosc_m); };
+  const mm = v => v.toFixed(2).replace(".", ",");
+
+  /* Serie trybu "kolo" po kolei: koło, koło 4 z 5, zaliczona, koło następnej serii według reguły; uwagi o seriach niezgodnych z regułą. */
+  function przebieg(sesja) {
+    const u = ustawieniaSesji(sesja), o = sesja.odleglosc_m, serie = [], uwagi = [];
+    let maByc = u.start_mm, ostatnia = null, zwrot = false;
+    for (const r of sesja.serie) {
+      if (r.tryb !== "kolo") continue;
+      const d = r.kolo_mm;
+      if (!(L.liczba(d) && d > 0)) { uwagi.push(`Seria ${r.nr ?? null}: brakuje średnicy koła, pominięta.`); continue; }
+      if (Math.abs(d - maByc) > L.TOL) uwagi.push(`Seria ${r.nr ?? null}: koło ${mm(d)} mm, a według reguły ${mm(maByc)} mm.`);
+      const w = L.policzSerie(r, o), zal = w.pelna && w.kolo4_mm <= d + L.TOL;
+      if (w.pelna) { zwrot = zwrot || (ostatnia !== null && ostatnia !== zal); ostatnia = zal; }
+      const dalej = w.pelna ? nastepne(d, zal, u, zwrot) : d;
+      serie.push({ nr: r.nr ?? null, kolo_mm: d, pelna: w.pelna, kolo4_mm: w.kolo4_mm, zaliczona: w.pelna ? zal : null, nastepne_mm: dalej });
+      maByc = dalej;
+    }
+    return { ustawienia: u, serie, nastepne_mm: maByc, uwagi };
+  }
+
+  const p = (x, mu) => 1 / (1 + Math.exp(-NACHYLENIE * (x - mu)));
+
+  /* Środek krzywej zaliczeń (logarytm średnicy) metodą największej wiarygodności przy stałym nachyleniu i jego błąd.
+     punkty: [[kolo_mm, zaliczona]]. null, gdy same zaliczone albo same niezaliczone. */
+  function wiarygodnosc(punkty) {
+    if (!punkty.length || punkty.every(q => q[1]) || !punkty.some(q => q[1])) return null;
+    const x = punkty.map(q => Math.log(q[0]));
+    let lo = Math.min(...x) - 30 / NACHYLENIE, hi = Math.max(...x) + 30 / NACHYLENIE;
+    for (let i = 0; i < ITERACJE; i++) {
+      const m = (lo + hi) / 2;
+      let s = 0;
+      x.forEach((a, j) => { s += (punkty[j][1] ? 1 : 0) - p(a, m); });
+      if (s < 0) lo = m; else hi = m;
+    }
+    const m = (lo + hi) / 2;
+    let info = 0;
+    for (const a of x) info += p(a, m) * (1 - p(a, m));
+    return [m, 1 / Math.sqrt(NACHYLENIE * NACHYLENIE * info)];
+  }
+
+  const zwroty = z => z.slice(1).reduce((n, v, i) => n + (v !== z[i] ? 1 : 0), 0);
+
+  /* Koło, w którym seria jest zaliczana w połowie prób, z przedziałem 80%; także na 25 m. Za mało serii albo zwrotów: kolo50_mm null i powód. */
+  function liczbaTreningu(sesja) {
+    const pb = przebieg(sesja), pelne = pb.serie.filter(s => s.pelna), zal = pelne.map(s => s.zaliczona), o = sesja.odleglosc_m;
+    const w = { serie: pelne.length, zaliczone: zal.filter(Boolean).length, zwroty: zwroty(zal), kolo50_mm: null, przedzial80_mm: null,
+      kolo50_25_cm: null, przedzial80_25_cm: null, powod: null, nastepne_mm: pb.nastepne_mm, uwagi: pb.uwagi };
+    if (!pelne.length) return { ...w, powod: "brak serii w trybie koła" };
+    if (pelne.length < MIN_SERII || w.zwroty < MIN_ZWROTOW)
+      return { ...w, powod: `za mało serii: ${pelne.length} pełnych, zwrotów ${w.zwroty} (potrzeba co najmniej ${MIN_SERII} serii i ${MIN_ZWROTOW} zwrotów)` };
+    const m = wiarygodnosc(pelne.map(s => [s.kolo_mm, s.zaliczona]));
+    if (!m) return { ...w, powod: "same zaliczone albo same niezaliczone" };
+    const [mu, se] = m, d = Math.exp(mu), a = Math.exp(mu - Z80 * POSZERZENIE * se), b = Math.exp(mu + Z80 * POSZERZENIE * se);
+    return { ...w, kolo50_mm: d, przedzial80_mm: [a, b], kolo50_25_cm: L.na25mCm(d, o), przedzial80_25_cm: [L.na25mCm(a, o), L.na25mCm(b, o)] };
+  }
+
+  return { KROK, KROK_STARTOWY, NACHYLENIE, Z80, POSZERZENIE, MIN_SERII, MIN_ZWROTOW, ustawienia, nastepne, przebieg, wiarygodnosc, zwroty, liczbaTreningu };
+})();
+if (typeof module !== "undefined") module.exports = Kolo;
+
 /* ===== app/zapis.js ===== */
 /* Pamięć telefonu (IndexedDB) oraz plik JSON w formacie laser-1.1. Bez elementów strony.
    Każdy strzał to osobny wpis, zapisany na dysk od razu, więc zamknięcie strony ani uszkodzenie jednego wpisu nie zabiera reszty.
@@ -1655,10 +1757,13 @@ if (typeof module !== "undefined") module.exports = Zapis;
    t.zacznijEgzamin();                  // bieżąca (pusta) seria to egzamin: 5 strzałów w Licz.EGZAMIN_S sekund, liczonych zegarem `teraz`
    t.sprawdzCzas();                     // co chwilę (ekran co 0,25 s, także każda klatka): po czasie seria egzaminu się zamyka
    await t.skresl(seria, nr);           // ręczne skreślenie liczonego strzału bieżącej albo dopiero co zakończonej serii (ta wraca wtedy jako bieżąca)
+   new Trening.Trening({ ..., tryb: "kolo" })   // praca 12, zwężające się koło: każda zwykła seria ma tryb "kolo" i kolo_mm z Kolo (reguła i liczba treningu
+                                        // tylko z kolo.js); sesja dostaje "kolo" z ustawieniami. Serie egzaminu zostają zwykłe (tryb "strzaly").
 
    Zdarzenia (naZdarzenie): { co: "strzal", strzal, liczony, seria, wazne, sesja }, { co: "seria", wynik, seria, sesja }, { co: "kody", ile, o }, { co: "blad", tekst },
    { co: "sesja", id } (sesja założona albo wznowiona), { co: "klatki", na_s, slabo } (co 0,5 s: ile klatek przeliczono w ostatniej sekundzie),
    { co: "egzamin", seria, zostalo_s } (start egzaminu i co pełną sekundę), { co: "skreslony", seria, nr, ponownie } (ponownie: zakończona seria znów bieżąca).
+   W trybie koła zdarzenie "seria" ma też kolo: { kolo_mm, zaliczona, nastepne_mm, liczba: Kolo.liczbaTreningu(...) } (null dla serii egzaminu).
    Egzamin kończy piąty liczony strzał (egzamin.czas_s: ile trwała seria) albo koniec czasu (po_czasie: tak; seria zamknięta z tyloma strzałami, ile padło).
    Pierwsza seria pierwszej sesji dnia dostaje w zapisie pierwsza_dnia: tak.    Strzał bez co najmniej Licz.MIN_KODOW kodów w rogach nie wchodzi do serii: jest zapisany jako skreślony z powodem BEZ_KODOW.
    Klatki liczone są po czasie klatki (k.t), więc klatka zgubiona przez aparat albo pominięta, bo telefon nie nadążał, też obniża wynik. Najmniejszą
@@ -1669,22 +1774,26 @@ const Trening = (() => {
   const _W = typeof Wykrywanie !== "undefined" ? Wykrywanie : require("./wykrywanie.js");
   const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
   const _Z = typeof Zapis !== "undefined" ? Zapis : (typeof require !== "undefined" ? require("./zapis.js") : null);
+  const _C = typeof Kolo !== "undefined" ? Kolo : require("./kolo.js");
   const BEZ_KODOW = "brak kodów", RECZNIE = "skreślony ręcznie";
   const KODY_CO = .2, KODY_SZUKAJ_CO = 1, KLATKI_CO = .5;       // [s] licznik kodów na ekranie: co tyle sprawdzany; zgubione kody szukane od nowa najwyżej raz na sekundę (to trwa długo);
                                                                 // zdarzenie „klatki” co tyle
-  const nowaSeria = nr => ({ nr, strzaly: [], zapisana: false, klMin: null, klZapisane: null, egzamin: null });
+  const nowaSeria = (nr, kolo_mm = null) => ({ nr, strzaly: [], zapisana: false, klMin: null, klZapisane: null, egzamin: null, tryb: kolo_mm === null ? "strzaly" : "kolo", kolo_mm });
   const liczone = r => r.strzaly.filter(_L.liczySie).length;
   const zamknieta = r => liczone(r) >= _L.SERIA || !!(r.egzamin && r.egzamin.po_czasie);
 
   class Trening {
-    constructor({ zapis, bron = "TitanX", odleglosc_m = 5, naZdarzenie = () => {}, teraz = () => new Date() }) {
-      Object.assign(this, { zapis, bron, odleglosc_m, naZdarzenie, teraz });
+    constructor({ zapis, bron = "TitanX", odleglosc_m = 5, naZdarzenie = () => {}, teraz = () => new Date(), tryb = "strzaly" }) {
+      if (tryb !== "strzaly" && tryb !== "kolo") throw new Error(`Nieznany tryb treningu: ${tryb}.`);
+      Object.assign(this, { zapis, bron, odleglosc_m, naZdarzenie, teraz, tryb });
+      this.ustKola = tryb === "kolo" ? _C.ustawienia(odleglosc_m) : null;    // zapisane w sesji jako "kolo"
+      this.serieKola = [];                       // zakończone serie trybu koła, po kolei (do reguły i liczby treningu)
       this.blyski = new _W.Blyski();
       this.kody = new _K.SledzKody({ co: KODY_SZUKAJ_CO });
       this.ostKody = -Infinity;
       this.ileKodow = 0;
       this.id = null;                            // sesja powstaje przy pierwszym błysku, więc samo włączenie aparatu nie zostawia pustej sesji
-      this.seria = nowaSeria(1);
+      this.seria = nowaSeria(1, this.koloNastepnej());
       this.wyniki = [];                          // wyniki zakończonych serii tej sesji
       this.czasy = []; this.odKiedy = null; this.naS = null; this.ostKlatki = -Infinity;   // pomiar klatek na sekundę
       this.kolejka = Promise.resolve();          // zapisy po kolei, w kolejności błysków
@@ -1736,12 +1845,17 @@ const Trening = (() => {
       const { sesja } = await this.zapis.czytaj(id);
       if (!sesja) throw new Error(`Nie da się dokończyć sesji ${id}: jej opis jest uszkodzony.`);
       Object.assign(this, { id, bron: sesja.bron, odleglosc_m: sesja.odleglosc_m });
+      const kolo = sesja.kolo || sesja.serie.some(r => r.tryb === "kolo");                       // tryb z zapisu, nie z przycisku na starcie
+      this.tryb = kolo ? "kolo" : "strzaly";
+      this.ustKola = kolo ? (sesja.kolo || _C.ustawienia(this.odleglosc_m)) : null;
       this.wyniki = sesja.serie.filter(zamknieta).map(r => ({ ..._L.policzSerie(r, this.odleglosc_m), strzaly: r.strzaly }));
+      this.serieKola = sesja.serie.filter(r => zamknieta(r) && r.tryb === "kolo").map(r => ({ nr: r.nr, tryb: "kolo", kolo_mm: r.kolo_mm, strzaly: r.strzaly }));
       const ost = sesja.serie[sesja.serie.length - 1];
       if (ost && !zamknieta(ost)) {                                        // niepełna seria wraca; egzamin z chwilą startu, więc czas liczy się dalej
         const kl = _L.liczba(ost.kl_na_s_min) ? ost.kl_na_s_min : null;
-        this.seria = { nr: ost.nr, strzaly: ost.strzaly.slice(), zapisana: true, klMin: kl, klZapisane: kl, egzamin: ost.egzamin ? { ...ost.egzamin } : null, pierwsza: ost.pierwsza_dnia === true };
-      } else this.seria = nowaSeria(ost ? ost.nr + 1 : 1);
+        this.seria = { nr: ost.nr, strzaly: ost.strzaly.slice(), zapisana: true, klMin: kl, klZapisane: kl, egzamin: ost.egzamin ? { ...ost.egzamin } : null, pierwsza: ost.pierwsza_dnia === true,
+          tryb: ost.tryb === "kolo" ? "kolo" : "strzaly", kolo_mm: ost.tryb === "kolo" ? ost.kolo_mm : null };
+      } else this.seria = nowaSeria(ost ? ost.nr + 1 : 1, this.koloNastepnej());
       this.naZdarzenie({ co: "sesja", id });
       return sesja;
     }
@@ -1757,7 +1871,8 @@ const Trening = (() => {
       const wazne = s.strzaly.filter(_L.liczySie).length, koniec = wazne === _L.SERIA;
       if (koniec) {
         if (s.egzamin) s.egzamin.czas_s = Math.max(0, (this.teraz().getTime() - Date.parse(s.egzamin.od)) / 1000);
-        this.seria = nowaSeria(s.nr + 1);
+        if (s.tryb === "kolo") this.serieKola.push({ nr: s.nr, tryb: "kolo", kolo_mm: s.kolo_mm, strzaly: s.strzaly });
+        this.seria = nowaSeria(s.nr + 1, this.koloNastepnej());
       }
       return this.wKolejce(async () => {
         await this.zapisz(s, strzal, b);
@@ -1781,12 +1896,25 @@ const Trening = (() => {
       const wynik = _L.policzSerie(this.opisSerii(s), this.odleglosc_m);
       this.wyniki.push({ ...wynik, strzaly: s.strzaly });
       this.ostatnia = s;
-      this.naZdarzenie({ co: "seria", wynik, seria: s, sesja: this.id });
+      this.naZdarzenie({ co: "seria", wynik, seria: s, sesja: this.id, kolo: s.tryb === "kolo" ? this.stanKola(s.nr) : null });
+    }
+
+    /* Sesja trybu koła z zakończonych serii (do Kolo.przebieg i Kolo.liczbaTreningu). */
+    sesjaKola() { return { odleglosc_m: this.odleglosc_m, kolo: this.ustKola, serie: this.serieKola }; }
+
+    /* Koło następnej serii według reguły z kolo.js (null poza trybem koła). */
+    koloNastepnej() { return this.tryb === "kolo" ? _C.przebieg(this.sesjaKola()).nastepne_mm : null; }
+
+    /* Po serii nr trybu koła: jej koło, zaliczona, koło następnej i liczba treningu. */
+    stanKola(nr) {
+      const k = this.sesjaKola(), p = _C.przebieg(k).serie.find(r => r.nr === nr);
+      return p ? { kolo_mm: p.kolo_mm, zaliczona: p.zaliczona, nastepne_mm: p.nastepne_mm, liczba: _C.liczbaTreningu(k) } : null;
     }
 
     /* Seria jak w zapisie (laser-1.1): do liczenia wyniku. */
     opisSerii(s) {
-      return { nr: s.nr, strzaly: s.strzaly, ...(s.egzamin ? { egzamin: this.opisEgzaminu(s) } : {}), ...(s.pierwsza ? { pierwsza_dnia: true } : {}) };
+      return { nr: s.nr, strzaly: s.strzaly, ...(s.egzamin ? { egzamin: this.opisEgzaminu(s) } : {}), ...(s.pierwsza ? { pierwsza_dnia: true } : {}),
+        ...(s.tryb === "kolo" ? { tryb: "kolo", kolo_mm: s.kolo_mm } : {}) };
     }
 
     opisEgzaminu(s) { const e = s.egzamin; return { limit_s: e.limit_s, czas_s: e.czas_s, po_czasie: e.po_czasie, od: e.od }; }
@@ -1796,6 +1924,7 @@ const Trening = (() => {
       const s = this.seria;
       if (s.strzaly.length) throw new Error(`Egzamin zaczyna się od pustej serii, a seria ${s.nr} ma już strzały.`);
       s.egzamin = { limit_s, czas_s: null, po_czasie: false, od: this.teraz().toISOString() };
+      s.tryb = "strzaly"; s.kolo_mm = null;                                  // egzamin w treningu koła jest zwykłą serią: koła nie zmienia
       this.ostatnia = null; this.zostalo = null;
       if (this.zapis) this.wKolejce(() => this.zapewnij(s));               // seria egzaminu od razu w zapisie: przeładowanie przed pierwszym strzałem jej nie gubi
       this.sprawdzCzas();
@@ -1819,7 +1948,7 @@ const Trening = (() => {
         return;
       }
       s.egzamin.po_czasie = true; s.egzamin.czas_s = s.egzamin.limit_s;
-      this.seria = nowaSeria(s.nr + 1); this.zostalo = null;
+      this.seria = nowaSeria(s.nr + 1, this.koloNastepnej()); this.zostalo = null;
       return this.wKolejce(async () => {
         if (this.zapis) {
           await this.zapewnij(s);
@@ -1843,6 +1972,7 @@ const Trening = (() => {
       q.skreslony = RECZNIE;
       if (ponownie) {
         this.wyniki.pop(); this.ostatnia = null;
+        if (s.tryb === "kolo") this.serieKola.pop();
         if (s.egzamin) s.egzamin.czas_s = null;
         this.seria = s;
       }
@@ -1869,14 +1999,14 @@ const Trening = (() => {
     async zapewnij(s) {
       if (!this.id) {
         const lista = (await this.zapis.lista()).map(n => n.id), id = _Z.wolneId(this.teraz(), lista);
-        await this.zapis.nowaSesja({ id, bron: this.bron, odleglosc_m: this.odleglosc_m });
+        await this.zapis.nowaSesja({ id, bron: this.bron, odleglosc_m: this.odleglosc_m, ...(this.ustKola ? { kolo: this.ustKola } : {}) });
         this.id = id;
         this.pierwszaDnia = !lista.some(n => n.slice(0, 10) === id.slice(0, 10));
         this.naZdarzenie({ co: "sesja", id });
       }
       if (!s.zapisana) {
         s.pierwsza = this.pierwszaDnia && s.nr === 1;
-        await this.zapis.nowaSeria(this.id, { nr: s.nr, sposob: null, tryb: "strzaly", ...(s.klMin !== null ? { kl_na_s_min: s.klMin } : {}),
+        await this.zapis.nowaSeria(this.id, { nr: s.nr, sposob: null, tryb: s.tryb, ...(s.tryb === "kolo" ? { kolo_mm: s.kolo_mm } : {}), ...(s.klMin !== null ? { kl_na_s_min: s.klMin } : {}),
           ...(s.pierwsza ? { pierwsza_dnia: true } : {}), ...(s.egzamin ? { egzamin: this.opisEgzaminu(s) } : {}) });
         s.zapisana = true; s.klZapisane = s.klMin;
       }
@@ -1891,7 +2021,8 @@ const Trening = (() => {
     }
 
     /* Bieżąca seria: { nr, strzaly, wazne }. */
-    biezaca() { const s = this.seria; return { nr: s.nr, strzaly: s.strzaly, wazne: s.strzaly.filter(_L.liczySie).length, egzamin: s.egzamin ? { ...s.egzamin } : null, zostalo_s: this.zostaloS() }; }
+    biezaca() { const s = this.seria; return { nr: s.nr, strzaly: s.strzaly, wazne: s.strzaly.filter(_L.liczySie).length, egzamin: s.egzamin ? { ...s.egzamin } : null, zostalo_s: this.zostaloS(),
+      tryb: s.tryb, kolo_mm: s.kolo_mm }; }
 
     /* Seria, której strzał można skreślić ręcznie: bieżąca, gdy ma strzały, inaczej dopiero co zakończona (null, gdy nie ma żadnej). */
     doSkreslenia() {
@@ -1918,6 +2049,7 @@ if (typeof module !== "undefined") module.exports = Trening;
    to samo, co pokazuje ekran. Mówi tylko polskim głosem; gdy telefon go nie ma, `powiedz` zwraca false, a ekran pokazuje samo zdanie.
 
    Glos.zdanie(wynik, odleglosc_m)  -> "zaliczona, cztery z pięciu w kole, najdalszy dwanaście milimetrów lewo-dół"
+   Glos.zdanieKola(kolo)            -> "zaliczona, koło maleje do dwudziestu jeden milimetrów" (praca 12; kolo: zdarzenie "seria" Treningu, pole kolo)
    Glos.odblokuj()                   // przy kliknięciu „Włącz aparat”: Safari mówi dopiero po pierwszym zdaniu wywołanym dotknięciem
    Glos.powiedz(tekst)               // true: zdanie poszło do polskiego głosu */
 "use strict";
@@ -1935,6 +2067,20 @@ const Glos = (() => {
     const s = Math.floor(n / 100), d = Math.floor(n % 100 / 10), j = n % 10, r = n % 100, w = [];
     if (s) w.push(SETKI[s]);
     if (r >= 20) { w.push(DZIES[d]); if (j) w.push(JEDN[j]); } else if (r) w.push(JEDN[r]);
+    return w.join(" ");
+  }
+
+  /* Liczba 0-999 w dopełniaczu („do dwudziestu siedmiu”); jednostka na końcu złożonej liczby zostaje „jeden” („do dwudziestu jeden”). */
+  const JEDN_D = ["zera", "jednego", "dwóch", "trzech", "czterech", "pięciu", "sześciu", "siedmiu", "ośmiu", "dziewięciu", "dziesięciu", "jedenastu", "dwunastu", "trzynastu",
+    "czternastu", "piętnastu", "szesnastu", "siedemnastu", "osiemnastu", "dziewiętnastu"];
+  const DZIES_D = ["", "", "dwudziestu", "trzydziestu", "czterdziestu", "pięćdziesięciu", "sześćdziesięciu", "siedemdziesięciu", "osiemdziesięciu", "dziewięćdziesięciu"];
+  const SETKI_D = ["", "stu", "dwustu", "trzystu", "czterystu", "pięciuset", "sześciuset", "siedmiuset", "ośmiuset", "dziewięciuset"];
+  function slownieDo(n) {
+    if (!Number.isInteger(n) || n < 0 || n > 999) return String(n);
+    if (n < 20) return JEDN_D[n];
+    const s = Math.floor(n / 100), d = Math.floor(n % 100 / 10), j = n % 10, r = n % 100, w = [];
+    if (s) w.push(SETKI_D[s]);
+    if (r >= 20) { w.push(DZIES_D[d]); if (j) w.push(j === 1 ? "jeden" : JEDN_D[j]); } else if (r) w.push(r === 1 ? "jeden" : JEDN_D[r]);
     return w.join(" ");
   }
 
@@ -1962,6 +2108,13 @@ const Glos = (() => {
     return c.join(", ");
   }
 
+  /* Zdanie po serii w trybie koła: zaliczona albo nie i nowe koło w milimetrach na tarczy (zaokrąglone). Na granicy koło się nie zmienia. */
+  function zdanieKola(k) {
+    const n = Math.round(k.nastepne_mm), mm = `${slownieDo(n)} ${n === 1 ? "milimetra" : "milimetrów"}`;
+    const zmiana = Math.abs(k.nastepne_mm - k.kolo_mm) < 1e-9 ? `koło zostaje ${ile(n, MM)}` : `koło ${k.nastepne_mm < k.kolo_mm ? "maleje" : "rośnie"} do ${mm}`;
+    return `${k.zaliczona ? "zaliczona" : "niezaliczona"}, ${zmiana}`;
+  }
+
   let glos = null;
   function polski() {
     const s = typeof speechSynthesis !== "undefined" ? speechSynthesis : null;
@@ -1987,13 +2140,13 @@ const Glos = (() => {
     } catch { return false; }
   }
 
-  return { slownie, odmiana, zdanie, powiedz, odblokuj, polski };
+  return { slownie, slownieDo, odmiana, zdanie, zdanieKola, powiedz, odblokuj, polski };
 })();
 if (typeof module !== "undefined") module.exports = Glos;
 
 /* ===== app/ekran.js ===== */
 /* Wygląd strony treningu: trzy ekrany (start, trening, historia), rysunek tarczy z trafieniami, eksport i import pliku, egzamin z odliczaniem,
-   głos po serii (Glos), ręczne skreślenie strzału i usuwanie historii (oba z potwierdzeniem).
+   głos po serii (Glos), ręczne skreślenie strzału i usuwanie historii (oba z potwierdzeniem), tryb zwężającego się koła (praca 12: koło i liczba treningu z Kolo).
    Bez liczenia: liczby serii i sesji daje Licz, przebieg treningu Trening, pamięć Zapis. Położenia mm od środka, x w prawo, y w DÓŁ.
    Dla testów i dla innych źródeł obrazu: window.aplikacja.zacznij("zewnetrzne"), potem aplikacja.klatka({ rgba, W, H, t }), na końcu aplikacja.zakoncz(). */
 "use strict";
@@ -2001,6 +2154,7 @@ const Ekran = (() => {
   const _L = typeof Licz !== "undefined" ? Licz : require("./licz.js");
   const _K = typeof Kody !== "undefined" ? Kody : require("./kody.js");
   const _G = typeof Glos !== "undefined" ? Glos : require("./glos.js");
+  const _C = typeof Kolo !== "undefined" ? Kolo : require("./kolo.js");
   const GLOS = "trening-laser-glos";                                         // localStorage: "nie", gdy wynik serii ma nie być mówiony
   const SVG = "http://www.w3.org/2000/svg";
   const OTWARTA = "trening-laser-otwarta-sesja";                              // localStorage: id sesji, której nie zamknięto przyciskiem „Zakończ trening"
@@ -2035,7 +2189,7 @@ const Ekran = (() => {
   }
 
   /* Tarcza w skali z trafieniami jednej serii. strzaly: laser-1.1 (liczone mają x, y); wynik: Licz.policzSerie (koło 4 z 5 przerywane, najdalszy od pozostałych obwiedziony). */
-  function tarcza(strzaly, wynik, odl, { numery = true } = {}) {
+  function tarcza(strzaly, wynik, odl, { numery = true, kolo_mm = null } = {}) {
     const p = strzaly.filter(_L.liczySie), pole = pierscien(7, odl) / 2;
     const z = Math.max(pole * 1.25, ...p.map(s => 1.15 * Math.max(Math.abs(s.x), Math.abs(s.y)) + 3));
     const s = document.createElementNS(SVG, "svg"), el = (n, a, klasa) => { const e = document.createElementNS(SVG, n); for (const k in a) e.setAttribute(k, a[k]); if (klasa) e.setAttribute("class", klasa); s.append(e); return e; };
@@ -2046,6 +2200,7 @@ const Ekran = (() => {
     el("circle", { cx: 0, cy: 0, r: pole }, "pole");
     for (let r = 1; r <= 10; r++) if (pierscien(r, odl) / 2 < z * 1.45) el("circle", { cx: 0, cy: 0, r: pierscien(r, odl) / 2, "stroke-width": z / 160 }, "kolko");
     el("circle", { cx: 0, cy: 0, r: 150 * odl / 25 / 2, "stroke-width": z / 55 }, "egzamin");                                  // koło egzaminu Ø 15 cm na 25 m
+    if (kolo_mm) el("circle", { cx: wynik && wynik.kolo4 ? wynik.kolo4.x : 0, cy: wynik && wynik.kolo4 ? wynik.kolo4.y : 0, r: kolo_mm / 2, "stroke-width": z / 55 }, "kolo-serii");   // praca 12: koło tej serii
     if (wynik && wynik.kolo4) el("circle", { cx: wynik.kolo4.x, cy: wynik.kolo4.y, r: wynik.kolo4_mm / 2, "stroke-width": z / 70 }, "grupa");
     const r = z * .05, f = r * 2.6, naj = wynik && wynik.najdalszy ? p.find(q => q.nr === wynik.najdalszy.nr) : null;
     if (naj) el("circle", { cx: naj.x, cy: naj.y, r: r * 2, "stroke-width": r / 2.2, "data-nr": naj.nr }, "najdalszy");
@@ -2057,15 +2212,21 @@ const Ekran = (() => {
     return s;
   }
 
-  /* Opis wyniku serii jako lista <dl>. strzaly: strzały tej serii (do numeru strzału spoza koła 4 z 5). */
-  function liczbySerii(w, odl, strzaly) {
+  /* Opis wyniku serii jako lista <dl>. strzaly: strzały tej serii (do numeru strzału spoza koła 4 z 5).
+     wKole: seria trybu koła (zaliczenie mówi koło serii, więc koło egzaminu ma wprost etykietę „kryterium egzaminu”, bez koloru). */
+  function liczbySerii(w, odl, strzaly, wKole = false) {
     const dl = document.createElement("dl"), wiersz = (dt, dd, klasa) => { const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = dt; b.textContent = dd; if (klasa) b.className = klasa; d.append(a, b); dl.append(d); };
     const kolo = 150 * odl / 25 / 10;
     if (w.pelna) {
       wiersz("Koło 4 z 5", `${pl(w.kolo4_mm)} mm (${pl(w.kolo4_25_cm)} cm na 25 m)`);
       wiersz("Koło 5 z 5", `${pl(w.kolo5_mm)} mm (${pl(w.kolo5_25_cm)} cm na 25 m)`);
-      wiersz(`Zaliczona, całe przestrzeliny (koło Ø ${pl(kolo)} cm)`, takNie(w.zaliczona.cale), w.zaliczona.cale ? "dobrze" : "zle");
-      wiersz("Zaliczona, same środki", takNie(w.zaliczona.srodki), w.zaliczona.srodki ? "dobrze" : "zle");
+      if (wKole) {
+        wiersz(`Kryterium egzaminu (Ø ${pl(kolo)} cm), całe przestrzeliny`, w.zaliczona.cale ? "mieści się" : "nie mieści się");
+        wiersz(`Kryterium egzaminu (Ø ${pl(kolo)} cm), same środki`, w.zaliczona.srodki ? "mieści się" : "nie mieści się");
+      } else {
+        wiersz(`Zaliczona, całe przestrzeliny (koło Ø ${pl(kolo)} cm)`, takNie(w.zaliczona.cale), w.zaliczona.cale ? "dobrze" : "zle");
+        wiersz("Zaliczona, same środki", takNie(w.zaliczona.srodki), w.zaliczona.srodki ? "dobrze" : "zle");
+      }
     } else wiersz(w.egzamin && w.egzamin.po_czasie ? "Koniec czasu" : "Seria niepełna", `${w.wazne} z ${_L.SERIA} strzałów`, w.egzamin ? "zle" : "");
     if (w.egzamin) wiersz(`Egzamin, ${_L.SERIA} strzałów w ${pl(w.egzamin.limit_s / 60, 0)} min`, w.egzamin.w_czasie ? `w czasie (${czasSerii(w.egzamin.czas_s)}), ${w.egzamin.zaliczony.cale ? "zaliczony" : "niezaliczony"}`
       : "niezaliczony: zabrakło czasu", w.egzamin.zaliczony.cale ? "dobrze" : "zle");
@@ -2083,7 +2244,18 @@ const Ekran = (() => {
 
   const tytulSerii = w => w.egzamin ? `Seria ${w.nr}, egzamin: ${w.egzamin.zaliczony.cale ? "zaliczony" : w.egzamin.po_czasie ? `koniec czasu, ${w.wazne} z ${_L.SERIA}` : "niezaliczony"}`
     : !w.pelna ? `Seria ${w.nr}: niepełna` : `Seria ${w.nr}: ${w.zaliczona.cale ? "zaliczona" : "niezaliczona"}`;
+  /* Seria trybu koła: zaliczenie w jej własnym kole (pr: kolo_mm i zaliczona z Kolo.przebieg albo trening.stanKola). */
+  const tytulKola = (nr, pr) => `Seria ${nr}: ${pr.zaliczona === null ? "niepełna" : pr.zaliczona ? "zaliczona" : "niezaliczona"} w kole Ø ${pl(pr.kolo_mm)} mm`;
   const dobraSeria = w => w.egzamin ? w.egzamin.zaliczony.cale : w.pelna && w.zaliczona.cale;
+
+  /* Tryb koła (praca 12): średnica po polsku, mm na tarczy i cm na 25 m; liczba treningu albo „za mało serii”. Liczby tylko z Kolo. */
+  const srednica = (mm, odl) => `Ø ${pl(mm)} mm na tarczy (${pl(_L.na25mCm(mm, odl))} cm na 25 m)`;
+  function liczbaTreningu(k, odl) {
+    if (k.kolo50_mm === null) return `Liczba treningu: za mało serii (pełnych serii w trybie koła ${k.serie}, potrzeba ${_C.MIN_SERII}; zwrotów ${k.zwroty}, potrzeba ${_C.MIN_ZWROTOW}).`;
+    const [a, b] = k.przedzial80_25_cm;
+    return `Liczba treningu: 4 z 5 w połowie serii w kole Ø ${pl(k.kolo50_mm)} mm, czyli ${pl(k.kolo50_25_cm)} cm na 25 m (przedział 80%: ${pl(a)}–${pl(b)} cm; serii ${k.serie}).`;
+  }
+  const zmianaKola = k => Math.abs(k.nastepne_mm - k.kolo_mm) < 1e-9 ? "zostaje" : k.nastepne_mm < k.kolo_mm ? "mniejsze" : "większe";
 
   /* Zrzut liczb serii do atrybutu (testy porównują je z panelem). */
   const dane = w => JSON.stringify({ nr: w.nr, pelna: w.pelna, wazne: w.wazne, kolo4_mm: w.kolo4_mm, kolo5_mm: w.kolo5_mm, kolo4_25_cm: w.kolo4_25_cm, kolo5_25_cm: w.kolo5_25_cm,
@@ -2138,6 +2310,16 @@ const Ekran = (() => {
         return li;
       }));
       stanEgzaminu();
+      stanKola();
+    }
+
+    /* Tryb koła: średnica bieżącej serii nad listą strzałów (z Trening.biezaca, czyli z reguły w kolo.js). */
+    function stanKola() {
+      const b = trening.biezaca(), e = $("kolo-stan");
+      e.hidden = trening.tryb !== "kolo";
+      if (e.hidden) return;
+      e.textContent = b.tryb === "kolo" ? `Koło serii ${b.nr}: ${srednica(b.kolo_mm, odl)}` : `Seria ${b.nr} to egzamin: koło się nie zmienia.`;
+      e.dataset.kolo = b.tryb === "kolo" ? String(b.kolo_mm) : "";
     }
 
     /* Odliczanie egzaminu i przycisk startu (tylko przy pustej serii). */
@@ -2241,25 +2423,44 @@ const Ekran = (() => {
       g.lineWidth = l; g.strokeStyle = "#35d07f"; g.beginPath();
       for (const [x, y] of [...KARTKA, KARTKA[0]]) g.lineTo(...wObraz(x, y));
       g.stroke();
-      for (const s of trening.biezaca().strzaly.filter(_L.liczySie)) {
+      const b = trening.biezaca();
+      if (b.tryb === "kolo") {                                                // koło serii na środku tarczy, dla wyczucia wielkości
+        const pk = Array.from({ length: 49 }, (_, i) => wObraz(b.kolo_mm / 2 * Math.cos(i * Math.PI / 24), b.kolo_mm / 2 * Math.sin(i * Math.PI / 24)));
+        g.lineWidth = l; g.strokeStyle = "#ffb000"; g.setLineDash([3 * l, 2 * l]); g.beginPath();
+        for (const q of pk) g.lineTo(...q);
+        g.stroke(); g.setLineDash([]);
+      }
+      for (const s of b.strzaly.filter(_L.liczySie)) {
         const [x, y] = wObraz(s.x, s.y);
         for (const [kol, gr] of [["#fff", 3 * l], ["#1f6fc9", 1.6 * l]]) { g.lineWidth = gr; g.strokeStyle = kol; g.beginPath(); g.arc(x, y, W * .02, 0, 7); g.stroke(); }
       }
     }
 
-    function wynikSerii(w, s) {
+    function wynikSerii(w, s, kolo = null) {
       const k = $("wynik-serii"), h = doc.createElement("h2"), d = doc.createElement("div"), lista = doc.createElement("ul");
-      h.textContent = tytulSerii(w);
-      h.className = dobraSeria(w) ? "dobrze" : "zle";
+      h.textContent = kolo ? tytulKola(w.nr, kolo) : tytulSerii(w);
+      h.className = (kolo ? kolo.zaliczona : dobraSeria(w)) ? "dobrze" : "zle";
       d.className = "wynik";
       const leg = doc.createElement("p");
-      leg.className = "drobne legenda"; leg.textContent = LEGENDA;
-      d.append(tarcza(s.strzaly, w, odl), liczbySerii(w, odl, s.strzaly));
+      leg.className = "drobne legenda"; leg.textContent = LEGENDA + (kolo ? " Ciągłe żółte koło: koło tej serii (zaliczona, gdy przerywane koło 4 z 5 nie jest większe)." : "");
+      d.append(tarcza(s.strzaly, w, odl, { kolo_mm: kolo ? kolo.kolo_mm : null }), liczbySerii(w, odl, s.strzaly, !!kolo));
+      const kk = doc.createElement("div");
+      if (kolo) {
+        const a = doc.createElement("p"), b = doc.createElement("p");
+        kk.id = "kolo-wynik"; kk.className = "kolo-wynik"; kk.dataset.kolo = JSON.stringify(kolo);
+        a.textContent = `Koło ${zmianaKola(kolo)}: następna seria w kole ${srednica(kolo.nastepne_mm, odl)}.`;
+        b.id = "liczba-treningu"; b.textContent = liczbaTreningu(kolo.liczba, odl);
+        kk.append(a, b);
+      }
       lista.className = "poprzednie";
-      for (const p of trening.wyniki.slice(0, -1).reverse()) { const li = doc.createElement("li"); li.textContent = `${tytulSerii(p)}, koło 4 z 5 ${pl(p.kolo4_25_cm)} cm na 25 m`; lista.append(li); }
-      const zd = doc.createElement("p"), tekst = _G.zdanie(w, odl);
+      for (const p of trening.wyniki.slice(0, -1).reverse()) {             // w treningu koła każda seria koła według swojego koła, egzamin po swojemu
+        const li = doc.createElement("li"), pr = trening.tryb === "kolo" && !p.egzamin ? trening.stanKola(p.nr) : null;
+        li.textContent = `${pr ? tytulKola(p.nr, pr) : tytulSerii(p)}` + (p.pelna ? `, koło 4 z 5 ${pl(p.kolo4_mm)} mm (${pl(p.kolo4_25_cm)} cm na 25 m)` : "");
+        lista.append(li);
+      }
+      const zd = doc.createElement("p"), tekst = kolo ? _G.zdanieKola(kolo) : _G.zdanie(w, odl);
       zd.id = "zdanie-serii"; zd.className = "zdanie";
-      k.replaceChildren(h, zd, d, leg, ...(lista.children.length ? [lista] : []));
+      k.replaceChildren(h, zd, ...(kolo ? [kk] : []), d, leg, ...(lista.children.length ? [lista] : []));
       k.dataset.wynik = dane(w);
       k.hidden = false;
       return { zd, tekst };
@@ -2291,7 +2492,7 @@ const Ekran = (() => {
       else if (z.co === "egzamin") stanEgzaminu();
       else if (z.co === "seria") {
         if (z.wynik.egzamin) $("komunikat").textContent = "";                // „Czas leci od teraz” nieaktualne po egzaminie
-        const { zd, tekst } = wynikSerii(z.wynik, z.seria); powiedzWynik(zd, tekst); stanSerii();
+        const { zd, tekst } = wynikSerii(z.wynik, z.seria, z.kolo); powiedzWynik(zd, tekst); stanSerii();
       }
       else if (z.co === "blad") $("komunikat").textContent = z.tekst;
     }
@@ -2317,7 +2518,8 @@ const Ekran = (() => {
       if (!kontynuuj && !(odl > 0 && odl <= 100)) return blad("blad-start", "Podaj odległość w metrach, np. 5.");
       let z;
       try { z = await pamiec(); } catch (e) { return blad("blad-start", e.message); }
-      trening = new Trening.Trening({ zapis: z, bron, odleglosc_m: odl, naZdarzenie });
+      const tryb = $("tryb-kolo").checked ? "kolo" : "strzaly";
+      trening = new Trening.Trening({ zapis: z, bron, odleglosc_m: odl, naZdarzenie, tryb });
       if (kontynuuj) {
         try { await trening.wznow(kontynuuj); odl = trening.odleglosc_m; } catch (e) { trening = null; return blad("blad-start", e.message); }
       } else { try { localStorage.removeItem(OTWARTA); } catch { /* jak wyżej */ } }
@@ -2329,7 +2531,7 @@ const Ekran = (() => {
       stanSerii(); stanKodow(0); $("stan-kodow").textContent = "Kody: szukam";
       if (kontynuuj) {
         const ost = trening.wyniki[trening.wyniki.length - 1];
-        if (ost) { const r = wynikSerii(ost, ost); r.zd.textContent = `„${r.tekst}”`; r.zd.dataset.zdanie = r.tekst; }
+        if (ost) { const r = wynikSerii(ost, ost, trening.tryb === "kolo" ? trening.stanKola(ost.nr) : null); r.zd.textContent = `„${r.tekst}”`; r.zd.dataset.zdanie = r.tekst; }
         $("komunikat").textContent = `Dalej trening ${nazwaSesji(kontynuuj)}: seria ${trening.biezaca().nr}, ${trening.biezaca().wazne} z ${_L.SERIA} strzałów.`;
       }
       if (jak === "aparat") {
@@ -2410,11 +2612,15 @@ const Ekran = (() => {
         e.textContent = `Egzamin (${_L.SERIA} strzałów w ${pl(_L.EGZAMIN_S / 60, 0)} minut), wynik osobno od treningu: zaliczony ${eg.zaliczone.cale} z ${eg.serie} (całe przestrzeliny), ${eg.zaliczone.srodki} z ${eg.serie} (same środki); w czasie ${eg.w_czasie} z ${eg.serie}.`;
         a.append(e);
       }
-      if (pierwsza) {
-        const e = doc.createElement("p"); e.className = "drobne pierwsza";
-        e.textContent = `Pierwsza seria dnia (seria ${pierwsza.nr}): ` + (pierwsza.pelna ? `koło 4 z 5 ${pl(pierwsza.kolo4_25_cm)} cm na 25 m, ${pierwsza.zaliczona.cale ? "zaliczona" : "niezaliczona"}.` : `${pierwsza.wazne} z ${_L.SERIA} strzałów.`);
+      const pk = sesja.serie.some(r => r.tryb === "kolo") ? _C.przebieg(sesja) : null, poKole = new Map(pk ? pk.serie.map(r => [r.nr, r]) : []);
+      if (pierwsza) {                                                     // w treningu koła: według koła tej serii
+        const e = doc.createElement("p"), pp = poKole.get(pierwsza.nr); e.className = "drobne pierwsza";
+        e.textContent = `Pierwsza seria dnia (seria ${pierwsza.nr}): ` + (!pierwsza.pelna ? `${pierwsza.wazne} z ${_L.SERIA} strzałów.`
+          : pp ? `koło 4 z 5 ${pl(pierwsza.kolo4_mm)} mm, ${pp.zaliczona ? "zaliczona" : "niezaliczona"} w kole Ø ${pl(pp.kolo_mm)} mm.`
+          : `koło 4 z 5 ${pl(pierwsza.kolo4_25_cm)} cm na 25 m, ${pierwsza.zaliczona.cale ? "zaliczona" : "niezaliczona"}.`);
         a.append(e);
       }
+      if (pk) { const e = doc.createElement("p"); e.className = "kolo-historia"; const lt = _C.liczbaTreningu(sesja); e.dataset.kolo = JSON.stringify(lt); e.textContent = `Zwężające się koło: zaliczonych ${lt.zaliczone} z ${lt.serie}. ${liczbaTreningu(lt, sesja.odleglosc_m)}`; a.append(e); }
       if (uszkodzone.length) { const u = doc.createElement("p"); u.className = "slabo"; u.textContent = `Uszkodzonych wpisów: ${uszkodzone.length}. Plik z eksportu zawiera je osobno.`; a.append(u); }
       const d = doc.createElement("details"), s = doc.createElement("summary"), lista = doc.createElement("div");
       s.textContent = `Serie (${sesja.serie.length})`; lista.className = "serie";
@@ -2422,17 +2628,19 @@ const Ekran = (() => {
       w.serie.forEach((r, i) => {
         const e = doc.createElement("div"), opis = doc.createElement("div"), t = doc.createElement("p");
         e.className = "seria"; e.dataset.wynik = dane(r);
-        const b = doc.createElement("b"); b.textContent = tytulSerii(r); t.append(b);
+        const b = doc.createElement("b"), pb = poKole.get(r.nr); b.textContent = pb ? tytulKola(r.nr, pb) : tytulSerii(r); t.append(b);
         opis.append(t);
         const l = doc.createElement("p");
         if (r.pierwsza_dnia) { const m = doc.createElement("span"); m.className = "znacznik"; m.textContent = "pierwsza seria dnia"; t.append(" ", m); }
         l.textContent = (r.egzamin ? (r.egzamin.w_czasie ? `Egzamin w czasie (${czasSerii(r.egzamin.czas_s)}). ` : `Egzamin: ${r.egzamin.po_czasie ? "koniec czasu" : "przerwany"} po ${r.wazne} z ${_L.SERIA} strzałów. `) : "") + (r.pelna ? `Koło 4 z 5: ${pl(r.kolo4_25_cm)} cm na 25 m (${pl(r.kolo4_mm)} mm), 5 z 5: ${pl(r.kolo5_25_cm)} cm. Rozrzut ${pl(r.rozrzut_mm)} mm.`
           + (pozaKolem(r, sesja.serie[i].strzaly).length ? ` Poza kołem 4 z 5: nr ${pozaKolem(r, sesja.serie[i].strzaly).join(", ")}.` : "")
           + (r.najdalszy ? ` Najdalej od pozostałych: nr ${r.najdalszy.nr}, ${r.najdalszy.kierunek}.` : "") : r.egzamin ? "" : `${r.wazne} z ${_L.SERIA} strzałów.`);
+        const pr = poKole.get(sesja.serie[i].nr);
+        if (pr) l.textContent = `W kole Ø ${pl(pr.kolo_mm)} mm: ${pr.zaliczona === null ? "seria niepełna" : pr.zaliczona ? "zaliczona" : "niezaliczona"}. ` + l.textContent;
         const nie = sesja.serie[i].strzaly.filter(q => !_L.oddany(q)).length;
         if (nie) l.textContent += ` Nie liczonych: ${nie}.`;
         opis.append(l);
-        e.append(tarcza(sesja.serie[i].strzaly, r, sesja.odleglosc_m, { numery: false }), opis);
+        e.append(tarcza(sesja.serie[i].strzaly, r, sesja.odleglosc_m, { numery: false, kolo_mm: pr ? pr.kolo_mm : null }), opis);
         lista.append(e);
       });
       d.append(s, lista);
