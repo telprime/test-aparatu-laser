@@ -3483,7 +3483,10 @@ const Ekran = (() => {
       const h = doc.createElement("h2"), p = doc.createElement("p"), p2 = doc.createElement("p");
       h.textContent = nazwaSesji(n.id);
       p.textContent = `${sesja.bron}, ${pl(sesja.odleglosc_m, sesja.odleglosc_m % 1 ? 1 : 0)} m · strzałów liczonych ${w.strzaly}` + (bez ? ` · nie liczonych ${bez}` : "") + ` · pełnych serii ${w.pelne}`;
-      p2.textContent = w.pelne ? `Zaliczone ${w.zaliczone.cale} z ${w.pelne} (całe przestrzeliny), ${w.zaliczone.srodki} z ${w.pelne} (same środki). Rozrzut ${pl(w.rozrzut_25_cm)} cm na 25 m.` : "Żadnej pełnej serii.";
+      const pk = sesja.serie.some(r => r.tryb === "kolo") ? _C.przebieg(sesja) : null, poKole = new Map(pk ? pk.serie.map(r => [r.nr, r]) : []);
+      const zal = `${w.zaliczone.cale} z ${w.pelne} (całe przestrzeliny), ${w.zaliczone.srodki} z ${w.pelne} (same środki)`;   // w treningu koła zaliczenie mówi koło serii,
+      p2.textContent = !w.pelne ? "Żadnej pełnej serii."                                                                  // więc koło egzaminu tylko z etykietą
+        : (pk ? `Kryterium egzaminu (Ø ${pl(150 * sesja.odleglosc_m / 25 / 10)} cm): mieści się ${zal}.` : `Zaliczone ${zal}.`) + ` Rozrzut ${pl(w.rozrzut_25_cm)} cm na 25 m.`;
       p2.className = "drobne";
       a.append(h, p, p2);
       const eg = w.egzaminy, pierwsza = w.serie.find(r => r.pierwsza_dnia);
@@ -3492,7 +3495,6 @@ const Ekran = (() => {
         e.textContent = `Egzamin (${_L.SERIA} strzałów w ${pl(_L.EGZAMIN_S / 60, 0)} minut), wynik osobno od treningu: zaliczony ${eg.zaliczone.cale} z ${eg.serie} (całe przestrzeliny), ${eg.zaliczone.srodki} z ${eg.serie} (same środki); w czasie ${eg.w_czasie} z ${eg.serie}.`;
         a.append(e);
       }
-      const pk = sesja.serie.some(r => r.tryb === "kolo") ? _C.przebieg(sesja) : null, poKole = new Map(pk ? pk.serie.map(r => [r.nr, r]) : []);
       if (pierwsza) {                                                     // w treningu koła: według koła tej serii
         const e = doc.createElement("p"), pp = poKole.get(pierwsza.nr); e.className = "drobne pierwsza";
         e.textContent = `Pierwsza seria dnia (seria ${pierwsza.nr}): ` + (!pierwsza.pelna ? `${pierwsza.wazne} z ${_L.SERIA} strzałów.`
